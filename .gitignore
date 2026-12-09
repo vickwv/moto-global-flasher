@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.log
+*.zip
+*.img
+*.bin
+*.img_sparsechunk.*
+.moto_flash_receipt.json
+.DS_Store
+Thumbs.db
