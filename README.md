@@ -190,7 +190,7 @@ Expected output: every check `[PASS]` (`ro.carrier=teleu`, `verifiedbootstate=gr
 python3 -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-CI automatically verifies the test suite across **Ubuntu, macOS, and Windows** on Python 3.9 / 3.11 / 3.12.
+CI automatically verifies the test suite across **Ubuntu, macOS, and Windows** on Python 3.11 / 3.12 / 3.13.
 
 ## License
 
