@@ -64,7 +64,7 @@ A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI too
 
 - **Zero-install (recommended)**:
   ```bash
-  git clone https://github.com/<your-username>/moto-global-flasher.git
+  git clone https://github.com/vickwv/moto-global-flasher.git
   cd moto-global-flasher
   python3 moto_flasher.py --help
   ```

@@ -61,7 +61,7 @@
 
 - **直接运行（无需 `pip install`）**：
   ```bash
-  git clone https://github.com/<你的用户名>/moto-global-flasher.git
+  git clone https://github.com/vickwv/moto-global-flasher.git
   cd moto-global-flasher
   python3 moto_flasher.py --help
   ```
