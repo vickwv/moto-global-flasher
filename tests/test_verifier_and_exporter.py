@@ -92,7 +92,19 @@ class TestVerifierExporterAndPostCheck(unittest.TestCase):
             bat_text = bat_file.read_text(encoding="utf-8")
             self.assertIn("if errorlevel 1 goto :fail", bat_text)
             self.assertIn("fastboot oem fb_mode_clear", bat_text)
+            self.assertNotIn("enabledelayedexpansion", bat_text.lower())
             self.assertNotIn("\nfastboot reboot\n", bat_text.replace("\r\n", "\n"))
+
+    def test_zip_slip_path_traversal_is_blocked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            evil_zip = base / "evil.zip"
+            with zipfile.ZipFile(evil_zip, "w") as zf:
+                zf.writestr("../../escaped.txt", "pwned")
+            with self.assertRaises(RuntimeError) as ctx:
+                extract_zip_firmware(evil_zip, base / "extract")
+            self.assertIn("Zip Slip", str(ctx.exception))
+            self.assertFalse((base.parent / "escaped.txt").exists())
 
     def test_evaluate_post_check_states(self):
         good_props = {

@@ -8,8 +8,9 @@ import json
 import re
 import sys
 import time
+import urllib.parse
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from . import LOLINET_AVR_BASE_URL, MOTO_UNLOCK_URL, RECEIPT_FILENAME, __version__
 from .device import DeviceTools
@@ -133,11 +134,8 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     fb_devs = tools.list_fastboot_devices()
     if not fb_devs:
-        adb_devs = tools.list_adb_devices()
-        if not adb_devs:
-            tools.print_os_connection_help(mode="adb")
-            return 1
-        print(f"\n[ADB] Connected: {adb_devs[0]}")
+        adb_dev = tools.require_single_adb_device()
+        print(f"\n[ADB] Connected: {adb_dev}")
         props = {
             "device": tools.adb_getprop("ro.product.device"),
             "model": tools.adb_getprop("ro.product.model"),
@@ -276,9 +274,7 @@ def cmd_catalog(args: argparse.Namespace) -> int:
         return 1
     print(f"\n=== FOUND {len(entries)} ENTRIES ===")
     for item in entries:
-        full_url = item if item.startswith("http") else (
-            "https://mirrors.lolinet.com" + item if item.startswith("/") else url.rstrip("/") + "/" + item
-        )
+        full_url = urllib.parse.urljoin(url, item)
         print(f"  - {Path(item).name or item}")
         print(f"    {full_url}")
     print(
@@ -343,7 +339,7 @@ def cmd_export_script(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_flash(args: argparse.Namespace) -> int:
+def run_flash(args: argparse.Namespace) -> Tuple[int, Optional[Path]]:
     rom_dir = resolve_firmware_dir(args.firmware, args.extract_dir)
     spec = parse_flashfile(rom_dir / "flashfile.xml")
 
@@ -367,7 +363,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
             fb_args = step.to_fastboot_args()
             if fb_args:
                 print(f"  [{i:02d}/{len(spec.steps):02d}] fastboot {' '.join(fb_args)}")
-        return 0
+        return 0, None
 
     tools = DeviceTools(Path(args.tools_dir) if args.tools_dir else None)
     serial = tools.require_single_fastboot_serial()
@@ -376,10 +372,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
     securestate = tools.fastboot_getvar("securestate")
     current_slot = tools.fastboot_getvar("current-slot")
     voltage_str = tools.fastboot_getvar("battery-voltage")
-    current_fp = (
-        tools.fastboot_getvar("ro.build.fingerprint[0]")
-        + tools.fastboot_getvar("ro.build.fingerprint[1]")
-    )
+    current_fp = tools.fastboot_get_multiline_var("ro.build.fingerprint")
 
     arb = assess_anti_rollback(current_fp, spec.software_version)
 
@@ -396,7 +389,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
 
     if "locked" in securestate.lower() and "unlocked" not in securestate.lower():
         print("[ERROR] Bootloader is LOCKED. Unlock the bootloader first!")
-        return 1
+        return 1, None
 
     # Low battery guard (< 3800 mV is risky for a multi-minute 12GB flash)
     m_mv = re.search(r"(\d+)", voltage_str or "")
@@ -408,7 +401,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
                 "Charge the phone before flashing! (Use --allow-low-battery to override.)"
             )
             if not args.allow_low_battery:
-                return 1
+                return 1, None
 
     if not check_device_compatibility(product, spec.phone_model):
         print(
@@ -416,14 +409,14 @@ def cmd_flash(args: argparse.Namespace) -> int:
             f"({spec.phone_model!r})! Refusing to flash."
         )
         if not args.force:
-            return 1
+            return 1, None
         print("[WARN] Overriding codename check because --force was passed.")
 
     if arb.status == "danger_downgrade":
         print(f"\n[ANTI-ROLLBACK BLOCK] {arb.reason}")
         if not args.force:
             print("Aborting to protect your device. Pass --force only if you accept brick risk.")
-            return 1
+            return 1, None
         print("[WARN] Overriding Anti-Rollback block because --force was passed.")
 
     print(
@@ -436,7 +429,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
         ans = input("Type FLASH to start flashing all partitions: ").strip()
         if ans != "FLASH":
             print("Aborted.")
-            return 1
+            return 1, None
 
     log_path = rom_dir / f"flash_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
     receipt_path = rom_dir / RECEIPT_FILENAME
@@ -483,7 +476,7 @@ def cmd_flash(args: argparse.Namespace) -> int:
                     "        STOPPED IMMEDIATELY. DO NOT RELOCK THE BOOTLOADER!\n"
                     f"        Inspect full log: {log_path}"
                 )
-                return code
+                return code, None
 
             flashed_bytes += step_bytes
 
@@ -515,7 +508,12 @@ def cmd_flash(args: argparse.Namespace) -> int:
         "  fastboot oem config carrier teleu && fastboot reboot\n"
         "  (If you decide to relock later, re-run `flash` cleanly without rebooting first!)"
     )
-    return 0
+    return 0, receipt_path
+
+
+def cmd_flash(args: argparse.Namespace) -> int:
+    rc, _ = run_flash(args)
+    return rc
 
 
 def cmd_relock(args: argparse.Namespace) -> int:
@@ -564,6 +562,25 @@ def cmd_relock(args: argparse.Namespace) -> int:
         print(f"[ERROR] Invalid carrier channel name: {carrier!r}")
         return 1
 
+    print(
+        "\n====================================================================\n"
+        "[PRE-RELOCK SAFETY GATE — NO DEVICE CHANGES MADE YET]\n"
+        f"  - Connected device : {serial}\n"
+        f"  - Target carrier   : {carrier}\n"
+        "  - Planned actions  : (1) Set carrier UTAG -> (2) Wipe userdata/metadata/cache\n"
+        "                       -> (3) Execute `fastboot oem lock`\n"
+        "  - Verify carefully : ALL flash steps had ZERO errors, version >= previous,\n"
+        "                       and phone has NOT booted into Android since flashing.\n"
+        "====================================================================\n"
+        "Watch your phone screen: after typing RELOCK, confirm on the phone with\n"
+        "Volume + Power keys within ~45 seconds."
+    )
+    if not args.yes:
+        ans = input("Type RELOCK to configure carrier, wipe userdata, and lock bootloader: ").strip()
+        if ans != "RELOCK":
+            print("Aborted cleanly. No carrier change, wipe, or lock was performed.")
+            return 1
+
     print(f"\n[STEP 1/3] Setting software channel (`fastboot oem config carrier {carrier}`)...")
     tools.run([tools.fastboot, "oem", "config", "carrier", carrier], stream=True)
 
@@ -572,7 +589,7 @@ def cmd_relock(args: argparse.Namespace) -> int:
     if actual_carrier != carrier:
         print(
             f"[ERROR] Carrier UTAG readback mismatch: expected {carrier!r}, got {actual_carrier!r}.\n"
-            "        Aborting before relock!"
+            "        Aborting before wipe and relock!"
         )
         return 1
     print(f"[OK] Confirmed carrier UTAG persisted as: {actual_carrier}")
@@ -583,23 +600,6 @@ def cmd_relock(args: argparse.Namespace) -> int:
     code, _ = tools.run([tools.fastboot, "erase", "cache"], stream=True, check=False)
     if code != 0:
         print("[INFO] `fastboot erase cache` returned non-zero (normal on some A/B devices).")
-
-    print(
-        "\n====================================================================\n"
-        "[FINAL SAFETY GATE BEFORE RELOCKING BOOTLOADER]\n"
-        f"  - Connected device : {serial}\n"
-        "  - Flash integrity  : 100% stock signed images, zero flash errors\n"
-        "  - Reboot rule      : Phone has NOT booted into Android since flash\n"
-        f"  - Carrier UTAG     : {actual_carrier}\n"
-        "====================================================================\n"
-        "Watch your phone screen: when prompted, use Volume keys to select\n"
-        "'Lock the bootloader' and press Power to confirm within ~45 seconds."
-    )
-    if not args.yes:
-        ans = input("Type RELOCK to lock the bootloader now: ").strip()
-        if ans != "RELOCK":
-            print("Aborted before locking. Device remains unlocked in Fastboot.")
-            return 1
 
     print("\n[STEP 3/3] Sending `fastboot oem lock`... Watch your phone screen NOW!")
     code, out = tools.run([tools.fastboot, "oem", "lock"], stream=True, check=False)
@@ -628,11 +628,7 @@ def cmd_relock(args: argparse.Namespace) -> int:
 
 def cmd_post_check(args: argparse.Namespace) -> int:
     tools = DeviceTools(Path(args.tools_dir) if args.tools_dir else None)
-    adb_devs = tools.list_adb_devices()
-    if not adb_devs:
-        tools.print_os_connection_help(mode="adb")
-        print("[INFO] Enable USB Debugging in the newly booted OS first, then re-run `post-check`.")
-        return 1
+    adb_dev = tools.require_single_adb_device()
 
     keys = (
         "ro.product.device",
@@ -650,7 +646,7 @@ def cmd_post_check(args: argparse.Namespace) -> int:
     props = {k: tools.adb_getprop(k) for k in keys}
     items = evaluate_post_check(props, expected_carrier=args.expected_carrier)
 
-    print(f"\n=== POST-FLASH VERIFICATION REPORT ({adb_devs[0]}) ===")
+    print(f"\n=== POST-FLASH VERIFICATION REPORT ({adb_dev}) ===")
     has_fail = False
     for it in items:
         if it.status == "FAIL":
@@ -698,7 +694,7 @@ def cmd_wizard(args: argparse.Namespace) -> int:
         "yes",
     ):
         fw = input("Path to firmware .zip or extracted folder: ").strip().strip('"').strip("'")
-        rc = cmd_flash(
+        rc, generated_receipt = run_flash(
             argparse.Namespace(
                 tools_dir=args.tools_dir,
                 firmware=fw,
@@ -711,10 +707,8 @@ def cmd_wizard(args: argparse.Namespace) -> int:
         )
         if rc != 0:
             return rc
-        rom_dir = resolve_firmware_dir(fw)
-        candidate = rom_dir / RECEIPT_FILENAME
-        if candidate.is_file():
-            receipt_path = str(candidate)
+        if generated_receipt and generated_receipt.is_file():
+            receipt_path = str(generated_receipt)
 
     if input("\nRun Step 4 (set carrier channel & relock bootloader)? [Y/n]: ").strip().lower() in (
         "",

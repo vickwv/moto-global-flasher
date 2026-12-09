@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from moto_flasher import RECEIPT_FILENAME  # noqa: E402
 from moto_flasher.cli import main  # noqa: E402
+from moto_flasher.device import DeviceTools  # noqa: E402
 
 
 XML_TEMPLATE = """<?xml version="1.0" ?>
@@ -76,11 +77,19 @@ class FakeDeviceTools:
     def list_adb_devices(self):
         return [f"{self.serial} device product:avr_g"]
 
+    def require_single_adb_device(self):
+        return f"{self.serial} device product:avr_g"
+
     def list_fastboot_devices(self):
         return [(self.serial, "fastboot")]
 
     def require_single_fastboot_serial(self):
         return self.serial
+
+    def fastboot_get_multiline_var(self, base_var):
+        if base_var == "ro.build.fingerprint":
+            return self.fp0 + self.fp1
+        return self.fastboot_getvar(base_var)
 
     def fastboot_getvar(self, var):
         mapping = {
@@ -235,6 +244,63 @@ class TestWorkflowsE2E(unittest.TestCase):
                 )
                 self.assertEqual(rc, 1)
                 self.assertNotIn(["oem", "lock"], fake.calls)
+
+    def test_relock_abort_performs_zero_device_writes(self):
+        fake = FakeDeviceTools()
+        with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake), mock.patch(
+            "builtins.input", return_value="no"
+        ):
+            rc = main(["relock", "--carrier", "teleu", "--no-reboot"])
+            self.assertEqual(rc, 1)
+            self.assertEqual(fake.calls, [])
+
+    def test_device_tools_bootloader_prefix_multiline_and_permissions(self):
+        dt = object.__new__(DeviceTools)
+        dt.adb = "adb"
+        dt.fastboot = "fastboot"
+        dt.env = {}
+
+        # (bootloader) prefix in fastboot_getvar
+        dt.run = lambda cmd, **kw: (0, "(bootloader) product: avr\nFinished. Total time: 0.001s\n")
+        self.assertEqual(dt.fastboot_getvar("product"), "avr")
+
+        # 3-segment multiline fingerprint via getvar all
+        dt.run = lambda cmd, **kw: (
+            0,
+            "(bootloader) ro.build.fingerprint[0]: Lenovo/avr_cn/\n"
+            "(bootloader) ro.build.fingerprint[1]: avr:16/W3WWL36.65-48-7/\n"
+            "(bootloader) ro.build.fingerprint[2]: 660f5:user/release-keys\n",
+        )
+        self.assertEqual(
+            dt.fastboot_get_multiline_var("ro.build.fingerprint"),
+            "Lenovo/avr_cn/avr:16/W3WWL36.65-48-7/660f5:user/release-keys",
+        )
+
+        # Linux missing udev permissions must be rejected
+        dt.list_fastboot_devices = lambda: [("????????????", "no permissions")]
+        with self.assertRaises(RuntimeError):
+            dt.require_single_fastboot_serial()
+
+        # Multiple ADB devices or unauthorized must be rejected
+        dt.list_adb_devices = lambda: ["SER1 device", "SER2 device"]
+        with self.assertRaises(RuntimeError):
+            dt.require_single_adb_device()
+
+        dt.list_adb_devices = lambda: ["SER1 unauthorized"]
+        with self.assertRaises(RuntimeError):
+            dt.require_single_adb_device()
+
+    def test_catalog_uses_custom_mirror_origin(self):
+        with mock.patch(
+            "moto_flasher.workflows.list_mirror_directory",
+            return_value=["/roms/file.zip", "sub.zip"],
+        ), mock.patch("builtins.print") as mock_print:
+            rc = main(["catalog", "--url", "https://custom.mirror.example/dir/"])
+            self.assertEqual(rc, 0)
+            printed = "\n".join(" ".join(str(a) for a in c.args) for c in mock_print.call_args_list)
+            self.assertIn("https://custom.mirror.example/roms/file.zip", printed)
+            self.assertIn("https://custom.mirror.example/dir/sub.zip", printed)
+            self.assertNotIn("lolinet.com", printed)
 
 
 if __name__ == "__main__":

@@ -86,6 +86,19 @@ OKAY [ 0.001s]
         res4 = assess_anti_rollback(tgt_eu_a17, tgt_eu_a16_newer)
         self.assertEqual(res4.status, "danger_downgrade")
 
+        # Same Android 16, incompatible build prefix structure -> conservative unknown
+        res5 = assess_anti_rollback(
+            cur_cn_a16, "avr_g-user 16 A161WWH.15-43 abc release-keys"
+        )
+        self.assertEqual(res5.status, "unknown")
+
+    def test_single_digit_android_version(self):
+        self.assertEqual(extract_android_major("moto-user 9 PPW29.69-26 release-keys"), 9)
+        self.assertEqual(
+            extract_moto_build_id("motorola/lake/lake:9/PPW29.69-26/abc:user/release-keys"),
+            "PPW29.69-26",
+        )
+
     def test_device_compatibility(self):
         self.assertTrue(check_device_compatibility("avr", "avr_g"))
         self.assertTrue(check_device_compatibility("avr", "avr_cn"))

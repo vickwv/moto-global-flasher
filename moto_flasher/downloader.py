@@ -88,6 +88,14 @@ def download_firmware(
 
     for attempt in range(1, max_retries + 1):
         existing = dest_path.stat().st_size if dest_path.is_file() else 0
+        if total_size is not None and existing > total_size:
+            print(
+                f"[DL] Local file ({existing} bytes) is larger than remote ({total_size} bytes); "
+                "restarting download cleanly..."
+            )
+            dest_path.unlink(missing_ok=True)
+            existing = 0
+
         headers = {"User-Agent": USER_AGENT}
         mode = "wb"
         if existing > 0 and accept_ranges:
@@ -152,6 +160,19 @@ def download_firmware(
                 )
             print(f"[DL] Complete: {dest_path} ({final_size / (1024 ** 3):.2f} GiB)")
             return dest_path
+        except urllib.error.HTTPError as exc:
+            sys.stdout.write("\n")
+            if exc.code == 416 and dest_path.is_file():
+                print("[DL] HTTP 416 Range Not Satisfiable; removing stale partial file and restarting...")
+                dest_path.unlink(missing_ok=True)
+                accept_ranges = False
+                if attempt < max_retries:
+                    continue
+            if attempt >= max_retries:
+                raise RuntimeError(f"Download failed after {max_retries} attempts: {exc}") from exc
+            wait_s = attempt * 3
+            print(f"[DL] Transient HTTP error ({exc}); retrying in {wait_s}s...")
+            time.sleep(wait_s)
         except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as exc:
             sys.stdout.write("\n")
             if attempt >= max_retries:

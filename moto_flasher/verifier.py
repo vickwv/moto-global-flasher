@@ -53,8 +53,21 @@ def verify_zip_integrity(zip_path: Path) -> Tuple[int, int]:
     return len(infos), total_uncompressed
 
 
+def _validate_zip_member_paths(zf: zipfile.ZipFile, extract_dir: Path) -> None:
+    """Block Zip Slip path-traversal entries (e.g. '../../evil') before extraction."""
+    base_resolved = extract_dir.resolve()
+    for info in zf.infolist():
+        member_target = (base_resolved / info.filename).resolve()
+        try:
+            member_target.relative_to(base_resolved)
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Unsafe path inside zip archive (Zip Slip blocked): {info.filename!r}"
+            ) from exc
+
+
 def extract_zip_firmware(zip_path: Path, extract_dir: Path) -> Path:
-    """Verify CRC32, check free disk space, and extract firmware zip into extract_dir."""
+    """Verify CRC32, check free disk space & Zip Slip safety, and extract into extract_dir."""
     _, uncompressed_bytes = verify_zip_integrity(zip_path)
     # Require uncompressed size + 1 GiB headroom
     needed = uncompressed_bytes + 1024 * 1024 * 1024
@@ -68,6 +81,7 @@ def extract_zip_firmware(zip_path: Path, extract_dir: Path) -> Path:
     extract_dir.mkdir(parents=True, exist_ok=True)
     print(f"[ZIP] Extracting to {extract_dir} ...")
     with zipfile.ZipFile(zip_path, "r") as zf:
+        _validate_zip_member_paths(zf, extract_dir)
         zf.extractall(extract_dir)
 
     direct = extract_dir / "flashfile.xml"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -136,6 +137,29 @@ class DeviceTools:
             self.print_linux_udev_hint()
         return results
 
+    def require_single_adb_device(self) -> str:
+        devs = self.list_adb_devices()
+        if not devs:
+            self.print_os_connection_help(mode="adb")
+            raise RuntimeError("No ADB device connected.")
+        if len(devs) > 1:
+            raise RuntimeError(
+                f"Multiple ADB devices detected ({len(devs)}). "
+                "Disconnect other Android devices before continuing!"
+            )
+        line = devs[0]
+        low = line.lower()
+        if "no permissions" in low:
+            if platform.system() == "Linux":
+                self.print_linux_udev_hint()
+            raise RuntimeError(f"ADB device lacks USB permissions: {line}")
+        if "unauthorized" in low:
+            raise RuntimeError(
+                f"ADB device is unauthorized ({line}). "
+                "Unlock the phone screen and tap 'Allow USB debugging'."
+            )
+        return line
+
     def require_single_fastboot_serial(self) -> str:
         devs = self.list_fastboot_devices()
         if not devs:
@@ -146,16 +170,54 @@ class DeviceTools:
                 f"Multiple Fastboot devices detected ({[d[0] for d in devs]}). "
                 "Disconnect other Android devices so you cannot flash/lock the wrong phone!"
             )
-        return devs[0][0]
+        serial, mode = devs[0]
+        if "no permissions" in mode.lower() or set(serial) == {"?"}:
+            if platform.system() == "Linux":
+                self.print_linux_udev_hint()
+            raise RuntimeError(
+                f"Fastboot device lacks USB permissions ({serial} {mode}). "
+                "Configure udev rules or run with appropriate USB access."
+            )
+        return serial
+
+    @staticmethod
+    def _strip_bootloader_prefix(line: str) -> str:
+        s = line.strip()
+        if s.startswith("(bootloader)"):
+            return s[len("(bootloader)") :].strip()
+        return s
 
     def fastboot_getvar(self, var: str) -> str:
         _, out = self.run([self.fastboot, "getvar", var], check=False)
+        prefix = f"{var}:"
         for line in out.splitlines():
-            s = line.strip()
-            prefix = f"{var}:"
+            s = self._strip_bootloader_prefix(line)
             if s.lower().startswith(prefix.lower()):
                 return s[len(prefix) :].strip()
         return ""
+
+    def fastboot_get_multiline_var(self, base_var: str) -> str:
+        """
+        Read a fastboot variable that may be reported either as a single line (`base_var: ...`)
+        or split across indexed segments (`base_var[0]: ...`, `base_var[1]: ...`, ...).
+        """
+        _, out = self.run([self.fastboot, "getvar", "all"], check=False)
+        indexed: Dict[int, str] = {}
+        direct_val = ""
+        idx_pattern = re.compile(rf"^{re.escape(base_var)}\[(\d+)\]:\s*(.*)$", re.IGNORECASE)
+        direct_prefix = f"{base_var}:"
+
+        for line in out.splitlines():
+            s = self._strip_bootloader_prefix(line)
+            m = idx_pattern.match(s)
+            if m:
+                indexed[int(m.group(1))] = m.group(2)
+            elif s.lower().startswith(direct_prefix.lower()):
+                direct_val = s[len(direct_prefix) :].strip()
+
+        if indexed:
+            return "".join(indexed[i] for i in sorted(indexed))
+        return direct_val or self.fastboot_getvar(base_var)
 
     def adb_getprop(self, prop: str) -> str:
         code, out = self.run([self.adb, "shell", "getprop", prop], check=False)

@@ -68,13 +68,13 @@ def extract_android_major(version_text: str) -> Optional[int]:
     s = version_text.strip()
     if s.isdigit():
         return int(s)
-    m = re.search(r"-user(?:debug)?\s+(\d{2})\b", s)
+    m = re.search(r"-user(?:debug)?\s+(\d{1,2})\b", s)
     if m:
         return int(m.group(1))
-    m = re.search(r":(\d{2})/", s)
+    m = re.search(r":(\d{1,2})/", s)
     if m:
         return int(m.group(1))
-    m = re.search(r"_(?:RETEU|TELEU|RETAIL|RETIN|RETCN)_(\d{2})_", s, re.IGNORECASE)
+    m = re.search(r"_(?:RETEU|TELEU|RETAIL|RETIN|RETCN)_(\d{1,2})_", s, re.IGNORECASE)
     if m:
         return int(m.group(1))
     return None
@@ -91,10 +91,10 @@ def extract_moto_build_id(version_text: str) -> str:
     if not version_text:
         return ""
     s = version_text.strip()
-    m = re.search(r":\d{2}/([A-Za-z0-9._-]+)/", s)
+    m = re.search(r":\d{1,2}/([A-Za-z0-9._-]+)/", s)
     if m:
         return m.group(1)
-    m = re.search(r"-user(?:debug)?\s+\d{2}\s+([A-Za-z0-9._-]+)", s)
+    m = re.search(r"-user(?:debug)?\s+\d{1,2}\s+([A-Za-z0-9._-]+)", s)
     if m:
         return m.group(1)
     m = re.search(r"\b([A-Z][A-Z0-9]{2,}\d*\.\d+(?:-\d+)*)\b", s)
@@ -138,6 +138,13 @@ def parse_build_version(version_text: str) -> BuildVersionInfo:
     )
 
 
+def _has_pre_dot_digits(build_id: str) -> Optional[bool]:
+    m = re.search(r"(\d*)\.(\d+(?:-\d+)*)", build_id or "")
+    if not m:
+        return None
+    return bool(m.group(1))
+
+
 def assess_anti_rollback(current_text: str, target_text: str) -> RollbackAssessment:
     """
     Compare current device firmware version against target flashfile.xml software_version
@@ -176,8 +183,17 @@ def assess_anti_rollback(current_text: str, target_text: str) -> RollbackAssessm
             target=tgt,
         )
 
-    # Same Android major version: compare build numeric tuples if comparable
-    if cur.numeric_tuple and tgt.numeric_tuple:
+    # Same Android major version: compare build numeric tuples only when structure matches
+    cur_pre = _has_pre_dot_digits(cur.build_id)
+    tgt_pre = _has_pre_dot_digits(tgt.build_id)
+    comparable = (
+        cur.numeric_tuple is not None
+        and tgt.numeric_tuple is not None
+        and cur_pre == tgt_pre
+        and (not cur_pre or cur.numeric_tuple[0] == tgt.numeric_tuple[0])
+    )
+    if comparable:
+        assert cur.numeric_tuple is not None and tgt.numeric_tuple is not None
         if tgt.numeric_tuple < cur.numeric_tuple:
             return RollbackAssessment(
                 status="danger_downgrade",
