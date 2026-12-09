@@ -231,6 +231,14 @@ python3 -W error::ResourceWarning -m unittest discover -s tests -v
 
 CI automatically verifies the test suite across **Ubuntu, macOS, and Windows** on Python 3.11 / 3.12 / 3.13.
 
+## Credits & Acknowledgements
+
+Special thanks to **[Martheus](https://www.youtube.com/watch?v=dHgfbxHqV6E)** (`@cmartheus`) for his original video tutorial, real-device testing, `teleu` OTA verification, and detailed brick-prevention notes that inspired and guided this project:
+
+- Original YouTube tutorial: **[How To Flash Global ROM on Legion Y70 2026 (Motorola Edge 70 Max) ANY Motorola](https://www.youtube.com/watch?v=dHgfbxHqV6E)**
+
+Thanks also to the **lolinet** firmware mirror maintainers and the broader Motorola / XDA community.
+
 ## License
 
 [MIT](LICENSE)

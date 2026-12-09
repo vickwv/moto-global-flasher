@@ -229,6 +229,14 @@ python3 moto_flasher.py post-check --expected-carrier teleu
 python3 -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
+## 致谢与参考
+
+特别感谢 YouTube 博主 **[Martheus](https://www.youtube.com/watch?v=dHgfbxHqV6E)**（`@cmartheus`）分享的原始实测视频教程、避坑经验（不提前重启、防回滚提醒、实测 `teleu` 渠道收 OTA 及安全退回国行），本项目正是在其方案基础上整理的跨平台自动化实现：
+
+- 原始 YouTube 视频教程：**[How To Flash Global ROM on Legion Y70 2026 (Motorola Edge 70 Max) ANY Motorola](https://www.youtube.com/watch?v=dHgfbxHqV6E)**
+
+同时也感谢 **lolinet** 固件镜像站维护者以及 XDA / 摩托罗拉社区的开源贡献者。
+
 ## 开源协议
 
 [MIT](LICENSE)
