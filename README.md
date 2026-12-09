@@ -1,127 +1,196 @@
 # moto-global-flasher
 
-[中文说明 (README_ZH.md)](README_ZH.md)
+[中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [防变砖与排错手册 (中文)](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md)
 
-A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI tool to safely flash official Motorola / Lenovo stock fastboot firmware (`flashfile.xml`), configure the software carrier channel (e.g. `teleu`), and relock the bootloader without bricking.
+A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI tool to inspect, verify, flash official Motorola / Lenovo stock fastboot firmware (`flashfile.xml`), configure the software carrier channel (e.g. `teleu`), safely relock the bootloader, and verify the booted system afterward.
 
-> **Real-device tested:** Lenovo Legion Y70 2026 (`avr` / `XT2611-1`, CN ROM) → Motorola Edge 70 Max Global ROM (`XT2611-3` / `TELEU` / `RETEU`) on macOS, with bootloader relocked (`flashing_locked`) and official OTA support.
+> **Real-device verified:** Lenovo Legion Y70 2026 (`avr` / `XT2611-1`, CN ROM `W3WWL36.65-48-7`) → Motorola Edge 70 Max Global ROM (`XT2611-3` / `W3WW36.65-64-4`, `TELEU` channel) on macOS with `ro.carrier=teleu`, `verifiedbootstate=green`, `flash.locked=1`, `vbmeta.device_state=locked`, working Play Integrity, bypass charging, and official OTA updates.
 
 ---
 
-## ⚠️ Read Before Flashing (Hard-Brick Rules)
+## ⚠️ The 4 Hard-Brick Red Lines (Read Before Touching Your Phone)
 
 1. **NEVER boot into Android between flashing and relocking.**
-   - If you plan to relock the bootloader, the phone **must stay in Fastboot mode** right after flashing finishes.
-   - This tool **intentionally strips all `reboot` commands** during `flash` while keeping `fb_mode_clear`.
-   - If your device ever boots into Android before relocking, **do not relock directly** — re-flash cleanly without rebooting first.
+   - If you intend to relock the bootloader, the phone **must stay in Fastboot mode** after flashing completes.
+   - `moto-global-flasher` **intentionally strips all `reboot` commands** during `flash` while preserving `oem fb_mode_clear`.
+   - If the phone ever boots into Android before relocking, **do NOT relock directly** — re-flash cleanly without rebooting first.
 2. **NEVER downgrade firmware (Anti-Rollback protection).**
-   - Always choose a target firmware version **equal to or newer than** your phone's current Android version & build number.
-3. **NEVER relock if any flash step failed.**
-   - `moto_flasher.py` stops immediately on any error and writes a `.moto_flash_receipt.json` only when 100% of steps succeed with zero errors.
-4. **Data wipe & disclaimer.**
-   - Both unlocking and relocking wipe all user data. Back up everything first. You are responsible for any actions performed on your device.
+   - Both major Android downgrades (e.g. Android 17 → 16) **and** same-major build downgrades (e.g. `W3WWL36.65-48-7` → `W3WW36.65-25-3-4`) can trigger Anti-Rollback and hard-brick your phone.
+   - This tool parses and compares both the Android major version and numeric build tuple automatically before flashing.
+3. **NEVER relock if any flash step failed or had a silent path error.**
+   - Flashing halts on the very first non-zero exit code. A `.moto_flash_receipt.json` (bound to your device serial + log audit) is written only when 100% of steps succeed with zero errors.
+4. **Full data wipe & disclaimer.**
+   - Unlocking and relocking both wipe all user data. Back up everything first. You assume full responsibility for modifications performed on your device.
 
 ---
 
-## Features
+## Key Features
 
-- **Cross-platform, zero pip dependencies**: Works on Windows, macOS, and Linux with Python 3.8+ and official Android Platform Tools (`adb` + `fastboot`).
-- **macOS USB fix built in**: Automatically retries with `ADB_LIBUSB=1` if macOS's default IOKit ADB backend fails to detect your device (`e00002c7`).
-- **One-line unlock data extractor**: Automatically strips `(bootloader)` prefixes and newlines from `fastboot oem get_unlock_data`.
-- **Double integrity verification**: Runs full `.zip` CRC32 testing plus per-image MD5/SHA verification against `flashfile.xml` before touching a single partition.
-- **Anti-mistake safety gates**: Checks device codename compatibility, warns on Android major-version downgrades, persists & reads back the UTAG carrier channel (`teleu` / `retcn` / etc.), and verifies a clean flash receipt before `fastboot oem lock`.
+| Capability | What it protects you from |
+| --- | --- |
+| **Zero third-party dependencies** | Runs on Windows / macOS / Linux with Python 3.8+ standard library only |
+| **macOS `ADB_LIBUSB=1` auto-fallback** | Fixes `usb_osx.cpp e00002c7` on newer macOS where default `adb` sees no devices |
+| **Linux `udev` & Windows driver diagnostics** | Prints exact copy-paste fixes when OS USB permissions/drivers block connection |
+| **Single-line `get_unlock_data` extractor** | Eliminates manual copy-paste space/prefix mistakes on Motorola's unlock portal |
+| **Resumable `download` + mirror `catalog`** | Lists firmware channels and downloads 12+ GB ROMs with HTTP Range resume & disk check |
+| **Double integrity check (`CRC32` + `MD5/SHA`)** | Rejects corrupted downloads before flashing a single partition |
+| **Smart Anti-Rollback + codename + voltage guards** | Blocks wrong device codename, major/minor build downgrades, and `< 3800 mV` low battery |
+| **Byte-accurate progress + ETA + full logs** | Real-time `[17/60 \| 24.3% \| ETA 4m12s]` progress instead of opaque GUI bars |
+| **Standalone script export (`export-script`)** | Generates auditable zero-reboot `.sh` (macOS/Linux) and `.bat` (Windows) scripts |
+| **Serial-locked `relock` + UTAG readback** | Verifies receipt serial matches plugged phone, confirms `carrier` UTAG persisted, handles 1-step & 2-step `oem lock` |
+| **Post-flash `post-check` audit** | Confirms model, `release-keys`, `ro.carrier`, `green` verified boot, `locked` BL, and active modem |
 
 ---
 
 ## Prerequisites
 
-1. **Python 3.8+**
-2. **Android Platform Tools (`adb` & `fastboot`)**:
-   - **macOS**: `brew install android-platform-tools`
-   - **Linux (Debian/Ubuntu)**: `sudo apt install adb fastboot` (or download latest from Google)
-   - **Windows**: Download [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools), extract to e.g. `C:\platform-tools`, and install Motorola USB drivers. Pass `--tools-dir C:\platform-tools` if not in `PATH`.
-3. **On your phone**:
-   - Settings → About Phone → tap **Build Number** 8 times to enable Developer Options.
-   - Developer Options → enable **OEM Unlocking** and **USB Debugging**.
-   - *(Note: On a brand-new phone or right after relocking, OEM Unlocking may be greyed out until the phone stays online for 7–10 days.)*
-4. **Official stock fastboot firmware (`.zip`)** matching your device codename (e.g. `avr` → `TELEU` / `RETEU` from lolinet mirrors).
+### 1. Python 3.8+ and Android Platform Tools (`adb` & `fastboot`)
+
+- **macOS**:
+  ```bash
+  brew install android-platform-tools
+  ```
+- **Linux (Debian / Ubuntu)**:
+  ```bash
+  sudo apt install adb fastboot
+  ```
+  *(If `adb` / `fastboot` shows `no permissions`, see [Linux udev setup](docs/SAFETY_AND_TROUBLESHOOTING.md#linux-udev-rules).)*
+- **Windows**:
+  1. Download official [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools) and extract to a short path such as `C:\platform-tools`.
+  2. Install official Motorola USB Drivers so Device Manager recognizes the phone in Fastboot mode.
+  3. Pass `--tools-dir C:\platform-tools` if not added to `PATH`.
+
+### 2. Install or Run Directly
+
+- **Zero-install (recommended)**:
+  ```bash
+  git clone https://github.com/<your-username>/moto-global-flasher.git
+  cd moto-global-flasher
+  python3 moto_flasher.py --help
+  ```
+- **Or install as a global CLI command**:
+  ```bash
+  pip install .
+  moto-flasher --help
+  ```
+
+### 3. Prepare Your Phone
+
+1. **Do NOT install pending CN OTA updates** on a brand-new phone before checking target Global firmware versions.
+2. Charge the phone above **60%** (`>= 3800 mV`).
+3. Settings → About Phone → tap **Build Number** 8 times to enable Developer Options.
+4. Developer Options → turn on **OEM Unlocking** and **USB Debugging**.
+   - *If OEM Unlocking is greyed out on a new or freshly relocked phone, stay connected to Wi-Fi/cellular for **7–10 days** until Motorola's server unlocks the toggle.*
 
 ---
 
-## Quick Start
+## Command Reference
 
-### Option A: Interactive Wizard (Recommended for first-time users)
+| Command | Purpose | Modifies phone? |
+| --- | --- | --- |
+| `check` | Read-only device inspection + extract single-line unlock data | No |
+| `catalog` | List available firmware `.zip` files on mirror (default: lolinet `avr`) | No |
+| `download` | Download firmware `.zip` with HTTP Range resume & disk check | No |
+| `verify` | Offline `.zip` CRC32 + per-image MD5/SHA verification | No |
+| `export-script` | Export standalone zero-reboot `.sh` & `.bat` scripts | No |
+| `unlock` | Unlock bootloader with Motorola email code | **Yes (wipes data)** |
+| `flash` | Verify + Anti-Rollback check + flash all partitions **without reboot** | **Yes** |
+| `relock` | Set software channel (`teleu`), wipe userdata, relock bootloader | **Yes (wipes data)** |
+| `post-check` | Audit booted OS (`ro.carrier`, `green`, `locked`, baseband) | No |
+| `wizard` | Interactive step-by-step guided workflow | Guided |
 
-```bash
-python3 moto_flasher.py wizard
-```
+---
 
-### Option B: Step-by-Step Commands
+## Complete Step-by-Step Workflow
 
-#### 1. Read-only device inspection & get unlock data
+### Step 1: Read-Only Check & Get Motorola Unlock Data
 
 ```bash
 python3 moto_flasher.py check --reboot-bootloader --get-unlock-data
 ```
 
-Copy the printed single-line string into the [Motorola Official Bootloader Unlock Portal](https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-b) to receive your unlock code by email.
+1. Record your current **Android version** and **Build ID** (e.g. `16 / W3WWL36.65-48-7`).
+2. Copy the printed single-line string into the [Motorola Bootloader Unlock Portal](https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-b).
+3. Verify eligibility and wait for Motorola's email containing your **20-character unlock code**.
 
-#### 2. Unlock the bootloader (wipes all data)
+### Step 2: Pick & Download Matching Firmware (Never Downgrade!)
 
-```bash
-python3 moto_flasher.py unlock --code YOUR_UNLOCK_CODE
-```
-
-Watch the phone screen and confirm with **Volume + Power** keys when prompted. Keep the phone in Fastboot mode afterward.
-
-#### 3. Verify firmware integrity only (optional, offline)
+List official `avr` packages (example for Legion Y70 2026 / Edge 70 Max):
 
 ```bash
-python3 moto_flasher.py verify --firmware /path/to/firmware.zip
+python3 moto_flasher.py catalog --channel TELEU
 ```
 
-#### 4. Flash firmware WITHOUT rebooting
+Download a package **equal to or newer than** your current build:
 
 ```bash
-python3 moto_flasher.py flash --firmware /path/to/firmware.zip
+python3 moto_flasher.py download \
+  --url "https://mirrors.lolinet.com/firmware/lenomola/2026/avr/official/TELEU/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip" \
+  --output-dir ./rom
 ```
 
-- Verifies zip CRC32 + every image's MD5 against `flashfile.xml`.
-- Checks device codename and Android version before flashing.
-- Streams live step-by-step progress (`[17/60] ...`) and writes a full log + `.moto_flash_receipt.json`.
-- Leaves the device in Fastboot mode (no reboot).
-
-#### 5. Set carrier channel & relock bootloader
+### Step 3: Unlock Bootloader (Wipes All Data)
 
 ```bash
-python3 moto_flasher.py relock --carrier teleu --receipt /path/to/extracted/.moto_flash_receipt.json
+python3 moto_flasher.py unlock --code YOUR_20_CHAR_CODE
 ```
 
-- Persists `teleu` (or `retcn` when returning to CN ROM) and reads back the UTAG to confirm.
-- Wipes `userdata`, `metadata`, and `cache`.
-- Runs `fastboot oem lock` (confirm on the phone screen with **Volume + Power** keys), verifies `flashing_locked`, and offers to reboot into the new OS.
+Watch the phone screen! Use **Volume keys** to select *Unlock the bootloader* and press **Power** within ~45 seconds. Keep the phone in Fastboot mode afterward — you do **not** need to boot back into Android before flashing.
+
+### Step 4: Verify & Flash Global ROM (Zero Reboot)
+
+```bash
+python3 moto_flasher.py flash --firmware ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip
+```
+
+*(Windows users: add `--tools-dir C:\platform-tools --extract-dir C:\moto_rom`.)*
+
+Wait 3–6 minutes without touching the phone or cable. When all steps finish with `0 errors`, the device stays in Fastboot and a receipt `.moto_flash_receipt.json` is saved.
+
+> **Two routes after Step 4:**
+> - **Route A (Direct Relock):** Proceed directly to Step 5 without rebooting.
+> - **Route B (Try Unlocked First — Safest Preview):** Run `fastboot oem config carrier teleu && fastboot reboot` to test 5G/signal/apps first. When ready to relock later, re-enter Fastboot, re-run **Step 4** cleanly without rebooting, then run **Step 5**.
+
+### Step 5: Set Software Channel (`teleu`) & Relock Bootloader
+
+```bash
+python3 moto_flasher.py relock \
+  --carrier teleu \
+  --receipt ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml_extracted/.moto_flash_receipt.json
+```
+
+Confirm on your phone screen with **Volume + Power** keys when prompted, then reboot into your new Global ROM!
+
+### Step 6: Post-Flash Verification
+
+After initial setup, enable USB Debugging and run:
+
+```bash
+python3 moto_flasher.py post-check --expected-carrier teleu
+```
+
+Expected output: every check `[PASS]` (`ro.carrier=teleu`, `verifiedbootstate=green`, `flash.locked=1`, `vbmeta=locked`, baseband active).
 
 ---
 
-## Windows Usage Note
+## Software Channels (`teleu` vs `reteu` vs `retcn`)
 
-If `adb` / `fastboot` are not in your `PATH`, pass `--tools-dir`:
-
-```powershell
-python moto_flasher.py --tools-dir C:\platform-tools flash --firmware C:\Downloads\firmware.zip --extract-dir C:\moto_rom
-```
-
-Keep the extracted folder on a short, ASCII-only path (e.g. `C:\moto_rom`).
+| Channel | Meaning | Recommendation |
+| --- | --- | --- |
+| `teleu` | European telecom/multi-carrier channel (shares `RETEU` images) | **Recommended for CN→Global (`avr`)** — confirmed working for official OTA updates |
+| `reteu` | Retail Europe | Often fails to receive OTAs on cross-flashed CN hardware |
+| `retail` | Generic Retail | Only use if flashing matching `RETAIL` firmware |
+| `retcn` | Retail China | Use when returning to official CN ROM (`--carrier retcn`) |
 
 ---
 
-## Running Unit Tests
+## Development & Tests
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
----
+CI automatically verifies the test suite across **Ubuntu, macOS, and Windows** on Python 3.9 / 3.11 / 3.12.
 
 ## License
 

@@ -1,125 +1,194 @@
 # moto-global-flasher
 
-[English README](README.md)
+[English README](README.md) · [中文防变砖与排错大全](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [Safety & Troubleshooting (EN)](docs/SAFETY_AND_TROUBLESHOOTING.md)
 
-一个**零第三方依赖、跨平台（Windows / macOS / Linux）**的 Python 3 命令行工具，用于安全刷入摩托罗拉 / 联想官方线刷包（`flashfile.xml`）、修改软件渠道（如 `teleu`）并安全回锁 Bootloader。
+一个**零第三方依赖、全平台支持（Windows / macOS / Linux）**的 Python 3 命令行工具，用来安全体检设备、下载并双重校验摩托罗拉 / 联想官方线刷包（`flashfile.xml`）、零重启刷入国际版系统、写入软件渠道（如 `teleu`）、安全回锁 Bootloader，以及开机后一键验收。
 
-> **真机实测通过**：国行拯救者 Legion Y70 2026（`avr` / `XT2611-1`）在 macOS 上刷入海外版 Motorola Edge 70 Max 官方欧版固件（`XT2611-3` / `TELEU` / `RETEU`），成功改渠道为 `teleu` 并回锁 Bootloader（`flashing_locked`），支持官方 OTA 更新与完整 Play 认证。
-
----
-
-## ⚠️ 动手前必读：3 条防变砖红线
-
-1. **打算回锁的话，刷完固件后绝对不能让手机开机进系统**
-   - 手机刷完必须**继续停留在 Fastboot 界面**，直接改渠道 + 清数据 + 回锁。
-   - 本工具在 `flash` 阶段会**强制跳过所有重启指令**，同时保留 `fb_mode_clear`，从根上避免“刷完自动开机再回锁导致硬砖”。
-   - 如果不小心进过系统了，**千万别直接回锁**，必须先不重启地完整重刷一遍后再回锁。
-2. **只能平刷或升级，绝对不能降级（防回滚保护）**
-   - 目标固件的 Android 大版本与内部版本号必须 **大于或等于** 手机当前系统版本，降级刷入会触发防回滚导致变砖。
-3. **刷机只要有一步报错，绝对不要回锁**
-   - 脚本遇错立刻停止；只有全部步骤 0 报错跑完才会生成验收凭证 `.moto_flash_receipt.json`，`relock` 阶段会自动核验该凭证。
-4. **数据清除与免责声明**
-   - 解锁与回锁都会清空手机全部数据，请提前完整备份。刷机存在固有风险，请确认每一步信息无误后再操作，操作风险由使用者自行承担。
+> **真机全流程实测通过**：国行拯救者 **Legion Y70 2026**（`avr` / `XT2611-1`，出厂国行 `W3WWL36.65-48-7`）在 **macOS** 上全程线刷为海外版 **Motorola Edge 70 Max** 欧版官方系统（`XT2611-3` / `W3WW36.65-64-4`），成功写入 `ro.carrier=teleu` 并回锁 Bootloader（`verifiedbootstate=green`、`flash.locked=1`、`vbmeta=locked`），Google Play 认证、银行 App、旁路充电与官方 OTA 均正常。
 
 ---
 
-## 核心特性
+## ⚠️ 动手前必读：4 条防变砖红线
 
-- **全平台免装依赖**：仅使用 Python 3 标准库，Windows / macOS / Linux 通用。
-- **内置 macOS ADB 连接修复**：在较新 macOS 上如果默认 USB 后端识别不到设备（常见报错 `e00002c7`），自动切 `ADB_LIBUSB=1` 重试。
-- **自动拼接解锁数据**：自动去掉 `fastboot oem get_unlock_data` 输出中的 `(bootloader)` 前缀和换行，直接生成可复制到摩托罗拉官网的单行字符串。
-- **双重完整性校验**：支持直接传入官方 `.zip` 包，自动执行全包 CRC32 校验 + 对照 `flashfile.xml` 逐文件计算 MD5 校验，错一个字节立即中止。
-- **回锁防呆闸门**：核对机型代号与 Android 大版本、写入软件渠道后回读 UTAG 确认生效、校验零报错刷机凭证、二次确认后才执行 `fastboot oem lock`。
+1. **打算回锁 Bootloader，刷完固件后绝对不能让手机开机进系统**
+   - 刷机结束后手机必须**停留在 Fastboot 刷机界面**，直接改渠道 + 清数据 + 回锁。
+   - 本工具在 `flash` 阶段会**强制剥离所有重启指令**，同时保留 `oem fb_mode_clear`（避免开机卡在刷机界面）。
+   - 如果刷完不小心进过系统了，**千万不要直接回锁**！必须重新完整刷一遍（不重启），再执行回锁。
+2. **只能平刷或升级，绝对不能降级（防回滚保护 Anti-Rollback）**
+   - 不仅跨大版本降级（Android 17 → 16）会变砖，**同大版本内降级（例如 `W3WWL36.65-48-7` → `W3WW36.65-25-3-4`）同样极易触发防回滚变砖**。
+   - 本工具会自动解析并比对手机当前和目标固件的 Android 大版本与数字子版本，检测到降级会直接拦停。
+3. **刷机过程只要有一步报错，绝对不能回锁**
+   - 本工具遇到任何一步返回非 0 退出码都会立刻停住；只有 100% 全部步骤 0 报错跑完，才会生成绑定当前设备序列号的验收凭证 `.moto_flash_receipt.json`，供 `relock` 阶段强制核验。
+4. **数据清空与免责声明**
+   - 解锁和回锁都会彻底清空手机全部数据，请提前备份。刷机有风险，请逐项核对终端输出后再确认执行，操作后果由使用者自行承担。
+
+---
+
+## 为什么用它替代 Windows 图形化刷机工具？
+
+| 痛点 / 风险 | 传统工具常见问题 | `moto-global-flasher` 的解决方案 |
+| --- | --- | --- |
+| **系统限制** | Moto Flash Pro 仅支持 Windows `.exe` | 纯 Python 3 标准库，**Windows / macOS / Linux 全平台通用** |
+| **路径坑导致“秒刷完”** | 路径太深/非 C 盘/含中文导致几秒跑完却没真刷进去 | 直接解析 `flashfile.xml` 逐条执行，每条报错立停，实时显示字节进度与剩余时间 |
+| **忘记取消“自动重启”** | 手滑忘了取消勾选，开机后再回锁直接变硬砖 | 强制不执行 `reboot`，生成带序列号锁定的验收凭证后才允许 `relock` |
+| **固件损坏静默刷入** | 12GB 压缩包下载少几个字节没发现，刷一半挂掉 | 先做 `.zip` 全包 **CRC32 校验**，再对照 `flashfile.xml` 逐文件做 **MD5 校验** |
+| **同大版本误选旧包** | 只看都是 Android 16，误刷旧补丁触发防回滚 | 自动解析并比较 Android 大版本 + 构建号数字元组（如 `64-4` vs `48-7`） |
+| **macOS ADB 识别失败** | 新版 macOS 报 `usb_osx.cpp e00002c7` 找不到手机 | 自动检测并切 `ADB_LIBUSB=1` 重启服务，无需手敲环境变量 |
+| **Linux / Windows 驱动排查** | 卡在 `waiting for device` 或 `no permissions` 一头雾水 | 自动输出对应系统的 `udev` 规则命令或驱动排查指引 |
+| **多台手机插错锁错机** | 回锁没核对设备，把另一台手机锁了 | 检测到多台 Fastboot 设备直接拦截；`relock` 强制核对凭证里的设备序列号 |
 
 ---
 
 ## 准备工作
 
-1. **Python 3.8+**
-2. **安装 Google 官方 Platform Tools（`adb` 和 `fastboot`）**：
-   - **macOS**：`brew install android-platform-tools`
-   - **Linux (Debian/Ubuntu)**：`sudo apt install adb fastboot`（推荐从官网下最新版）
-   - **Windows**：下载 [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools) 解压到如 `C:\platform-tools`，并安装 Motorola USB 驱动；运行脚本时可通过 `--tools-dir C:\platform-tools` 指定目录。
-3. **手机设置**：
-   - 打开「设置 → 关于手机」，连续点击「版本号」8 次开启开发者选项；
-   - 进入「开发者选项」，打开 **OEM 解锁** 和 **USB 调试**；
-   - *（提示：刚拆封的新机或刚回锁的手机，OEM 解锁开关可能会变灰，联网正常使用 7–10 天后会自动恢复。）*
-4. **下载与你的机型代号一致的官方全量线刷包（`.zip`）**，确保版本不低于手机当前版本。
+### 1. 安装 Python 3.8+ 和官方 Platform Tools（`adb` / `fastboot`）
+
+- **macOS**：
+  ```bash
+  brew install android-platform-tools
+  ```
+- **Linux（Debian / Ubuntu）**：
+  ```bash
+  sudo apt install adb fastboot
+  ```
+  *（若遇到 `no permissions`，见 [Linux udev 权限配置](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md#linux-udev-权限配置)。）*
+- **Windows**：
+  1. 下载 Google 官方 [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools)，解压到简短纯英文路径如 `C:\platform-tools`。
+  2. 安装 Motorola 官方 USB 驱动，确保设备管理器在 Fastboot 模式下没有黄色感叹号。
+  3. 如果没配环境变量，运行命令时加 `--tools-dir C:\platform-tools` 即可。
+
+### 2. 获取工具（免安装直接跑，或安装成全局命令）
+
+- **直接运行（无需 `pip install`）**：
+  ```bash
+  git clone https://github.com/<你的用户名>/moto-global-flasher.git
+  cd moto-global-flasher
+  python3 moto_flasher.py --help
+  ```
+- **或者安装成全局命令 `moto-flasher`**：
+  ```bash
+  pip install .
+  moto-flasher --help
+  ```
+
+### 3. 手机端准备
+
+1. **新机拆封先别点“系统更新”**：避免国行升到比国际版固件还新的版本，触发防回滚。
+2. 电量充到 **60% 以上**（工具在刷机前会拦截电压 `< 3800 mV` 的低电量设备）。
+3. 打开「设置 → 关于手机」，连续点击「版本号」8 次开启**开发者选项**。
+4. 进入「开发者选项」，打开 **OEM 解锁（OEM Unlocking）** 和 **USB 调试（USB Debugging）**。
+   - *说明：新机刚激活或刚回锁后，OEM 解锁开关可能呈灰色不可点，保持联网正常开机使用 **7–10 天** 会自动变亮。*
 
 ---
 
-## 使用方法
+## 10 大子命令速查
 
-### 方式一：新手交互式向导（一步步跟着提示走）
+| 命令 | 作用 | 会改动手机吗？ |
+| --- | --- | --- |
+| `check` | 只读体检设备版本/电量，自动提取并拼好单行解锁数据 | 否（完全无损） |
+| `catalog` | 列出镜像站可用官方固件（默认 lolinet `avr` 目录） | 否 |
+| `download` | 支持断点续传、磁盘空间检查与实时速度/ETA 的固件下载 | 否 |
+| `verify` | 不连手机离线做 `.zip` CRC32 + 逐镜像 MD5 校验 | 否 |
+| `export-script` | 导出可人工逐行审核的独立无重启脚本（`.sh` + `.bat`） | 否 |
+| `unlock` | 使用官网拿到的解锁码解锁 Bootloader | **是（清空数据）** |
+| `flash` | 双重校验 + 防回滚检查 + 零重启全量线刷 + 生成验收凭证 | **是** |
+| `relock` | 写入软件渠道（`teleu`）+ UTAG 回读验证 + 清数据 + 回锁 BL | **是（清空数据）** |
+| `post-check` | 开机后一键体检（渠道、`green` 校验、回锁状态、基带） | 否（只读验收） |
+| `wizard` | 交互式向导，按步骤一步步引导新手走完 | 按步骤确认 |
 
-```bash
-python3 moto_flasher.py wizard
-```
+---
 
-### 方式二：分步子命令（推荐，更清晰可控）
+## 完整操作流程（以 Legion Y70 2026 刷欧版并回锁为例）
 
-#### 第 1 步：无损体检 + 提取解锁数据（不改手机、不丢数据）
+### 第 1 步：无损体检 & 提取官方解锁数据
 
 ```bash
 python3 moto_flasher.py check --reboot-bootloader --get-unlock-data
 ```
 
-把终端输出的单行解锁数据复制到 [摩托罗拉官方解锁页面](https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-b)，验证通过后在邮箱查收解锁码。
+1. 记下终端打印的当前 **Android 版本** 和 **内部版本号**（例如 `16` / `W3WWL36.65-48-7`）。
+2. 复制终端拼好的单行字符串，打开 [摩托罗拉官方解锁页面](https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-b) 登录并点击验证；确认收到官方邮件里的 **20 位解锁码** 后再继续。
 
-#### 第 2 步：解锁 Bootloader（会清空手机全部数据）
+### 第 2 步：挑选并下载固件（绝不降级！）
 
-```bash
-python3 moto_flasher.py unlock --code 你的解锁码
-```
-
-发送命令后注意看手机屏幕，用**音量键**选中确认解锁，按**电源键**确认。解锁成功后让手机继续停留在 Fastboot 界面即可。
-
-#### 第 3 步：单独校验固件完整性（可选，不连手机也能先验包）
+查看 `TELEU` 渠道固件清单：
 
 ```bash
-python3 moto_flasher.py verify --firmware /固件路径/firmware.zip
+python3 moto_flasher.py catalog --channel TELEU
 ```
 
-#### 第 4 步：校验并零重启刷入固件
+选择**版本号高于或等于当前系统**的固件包（例如当前是 `W3WWL36.65-48-7`，可选 `W3WW36.65-64-4` 或 Android 17 `A171WWH.15-43`，**绝不能选更老的 `-25-3-4`**）：
 
 ```bash
-python3 moto_flasher.py flash --firmware /固件路径/firmware.zip
+python3 moto_flasher.py download \
+  --url "https://mirrors.lolinet.com/firmware/lenomola/2026/avr/official/TELEU/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip" \
+  --output-dir ./rom
 ```
 
-- 自动校验 zip CRC32 与每个分区镜像的 MD5；
-- 对比当前设备代号和系统版本，防止刷错包或降级；
-- 实时打印 `[17/60]` 刷机进度与完整日志，遇错立刻停止；
-- 刷完**不会重启**，并生成 `.moto_flash_receipt.json` 验收记录。
-
-#### 第 5 步：修改软件渠道 + 回锁 Bootloader
+### 第 3 步：解锁 Bootloader（会清空全部数据）
 
 ```bash
-python3 moto_flasher.py relock --carrier teleu --receipt /解压目录/.moto_flash_receipt.json
+python3 moto_flasher.py unlock --code 你的20位解锁码
 ```
 
-- 默认将软件渠道写入 `teleu`（欧版可稳定收 OTA；若刷回国行可传 `--carrier retcn`）并回读 UTAG 确认写入成功；
-- 清空 `userdata`、`metadata`、`cache`；
-- 输入 `RELOCK` 确认后发送 `fastboot oem lock`，在手机屏幕上按**音量键 + 电源键**确认，回读确认 `flashing_locked` 后重启进入全新系统。
+发送指令后**盯着手机屏幕**：出现确认画面时，约 45 秒内按**音量键**选中确认解锁，再按**电源键**确认。解锁成功后手机会直接停在 Fastboot 界面，**无需重启回桌面**，直接进第 4 步。
+
+### 第 4 步：校验并零重启全量线刷
+
+```bash
+python3 moto_flasher.py flash --firmware ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip
+```
+
+*(Windows 用户建议加 `--tools-dir C:\platform-tools --extract-dir C:\moto_rom`。)*
+
+刷机全程约 3–6 分钟，终端会实时显示百分比与预计剩余时间（`[17/60 | 24.3% | ETA 4m12s]`），**期间千万别碰手机和拔数据线**。全部 0 报错跑完后，手机会停在 Fastboot 界面，并生成 `.moto_flash_receipt.json`。
+
+> **刷完后的两条路线：**
+> - **路线 A（直接回锁）**：手机保持不动，直接执行第 5 步。
+> - **路线 B（先不回锁体验半天，最稳妥）**：手动执行 `fastboot oem config carrier teleu && fastboot reboot` 先开机测 5G/信号/常用软件；确定满意要回锁时，重新进 Fastboot，**完整再跑一遍第 4 步（不重启）**，然后再跑第 5 步。
+
+### 第 5 步：修改软件渠道（`teleu`）并安全回锁
+
+```bash
+python3 moto_flasher.py relock \
+  --carrier teleu \
+  --receipt ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml_extracted/.moto_flash_receipt.json
+```
+
+脚本会依次完成：核对验收凭证与设备序列号 → 写入 `teleu` 并回读 UTAG 验证生效 → 清空 `userdata`/`metadata`/`cache` → 二次确认后发送 `fastboot oem lock`（在手机屏幕上按**音量键 + 电源键**确认）→ 验证 `flashing_locked` 后重启进全新国际版系统！
+
+### 第 6 步：开机后一键验收
+
+完成首次开机向导、打开 USB 调试后运行：
+
+```bash
+python3 moto_flasher.py post-check --expected-carrier teleu
+```
+
+全绿 `[PASS]` 即代表刷机、渠道切换、官方绿色启动校验、回锁状态和基带全部完美落地！
 
 ---
 
-## Windows 用户提示
+## 软件渠道对照表（为什么用 `teleu` 不用 `reteu`？）
 
-如果没有把 `platform-tools` 加入环境变量，直接用 `--tools-dir` 指定，并建议把固件解压到 C 盘短英文路径：
-
-```powershell
-python moto_flasher.py --tools-dir C:\platform-tools flash --firmware C:\Downloads\firmware.zip --extract-dir C:\moto_rom
-```
+| 渠道值 | 含义 | 建议 |
+| --- | --- | --- |
+| `teleu` | 欧洲运营商通用渠道（与 `RETEU` 共用同一套欧版镜像） | **国行刷欧版（`avr`）首选**，已实测可稳定收到官方 OTA |
+| `reteu` | 欧洲零售渠道 | 国行跨区改 `reteu` 经常收不到官方 OTA 推送 |
+| `retail` | 通用零售渠道 | 仅刷对应 `RETAIL` 目录包时使用 |
+| `retcn` | 国行零售渠道 | 将来需要刷回国行包时使用（`--carrier retcn`） |
 
 ---
 
-## 运行本地单元测试
+## 更多细节与疑难排错
+
+详见专门的排错与防变砖手册：[docs/SAFETY_AND_TROUBLESHOOTING_ZH.md](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md)（包含新机 OEM 变灰、官网按钮不亮、macOS/Windows/Linux 连接排查、刷回国行流程、欧版日常使用差异等全部细节）。
+
+## 运行单元测试
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -W error::ResourceWarning -m unittest discover -s tests -v
 ```
-
----
 
 ## 开源协议
 
