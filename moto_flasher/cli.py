@@ -111,9 +111,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_flash.add_argument("--extract-dir", help="Custom extraction directory for .zip input.")
     p_flash.add_argument("--dry-run", action="store_true", help="Verify and print commands only.")
     p_flash.add_argument(
+        "--allow-downgrade",
+        action="store_true",
+        help="Allow flashing an older firmware version in non-interactive mode (RELOCK WILL BE FORBIDDEN).",
+    )
+    p_flash.add_argument(
         "--force",
         action="store_true",
-        help="Override device codename or Anti-Rollback block (DANGEROUS).",
+        help="Override device codename guard (DANGEROUS).",
     )
     p_flash.add_argument(
         "--allow-low-battery",

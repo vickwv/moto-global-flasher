@@ -14,9 +14,9 @@ A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI too
    - If you intend to relock the bootloader, the phone **must stay in Fastboot mode** after flashing completes.
    - `moto-global-flasher` **intentionally strips all `reboot` commands** during `flash` while preserving `oem fb_mode_clear`.
    - If the phone ever boots into Android before relocking, **do NOT relock directly** — re-flash cleanly without rebooting first.
-2. **NEVER downgrade firmware (Anti-Rollback protection).**
+2. **NEVER relock after a firmware downgrade (Anti-Rollback protection).**
    - Both major Android downgrades (e.g. Android 17 → 16) **and** same-major build downgrades (e.g. `W3WWL36.65-48-7` → `W3WW36.65-25-3-4`) can trigger Anti-Rollback and hard-brick your phone.
-   - This tool parses and compares both the Android major version and numeric build tuple automatically before flashing.
+   - If a downgrade is detected, `moto-global-flasher` prompts for explicit confirmation (`DOWNGRADE`) before flashing, marks `relock_allowed: false` in the flash receipt, and **strictly blocks `relock` and `wizard` Step 4** so you cannot brick by locking over an older version.
 3. **NEVER relock if any flash step failed or had a silent path error.**
    - Flashing halts on the very first non-zero exit code. A `.moto_flash_receipt.json` (bound to your device serial + log audit) is written only when 100% of steps succeed with zero errors.
 4. **Full data wipe & disclaimer.**

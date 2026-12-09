@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.1
+
+- Interactive downgrade confirmation & hard relock ban:
+  - When `flash` detects a downgrade (major Android or same-major build number), it now explicitly warns and asks the user to type `DOWNGRADE` (or pass `--allow-downgrade` with `--yes`).
+  - Records `downgrade: true` and `relock_allowed: false` in `.moto_flash_receipt.json`, skips Step 4 in `wizard`, and strictly blocks `relock` even when `--yes` is passed.
+- Hardened code review fixes: Zip Slip protection during `.zip` extraction, `(bootloader)` prefix and multiline `[0..N]` `fastboot_getvar` support, pre-write `RELOCK` confirmation gate, no duplicate 12GB zip extraction in `wizard`, HTTP 416 recovery in `downloader`, custom mirror `urljoin` in `catalog`, Windows `.bat` escaping, and stricter Linux `no permissions` / multi-ADB-device checks.
+
 ## v2.0.0
 
 - Refactored into a clean zero-dependency Python package (`moto_flasher/`) while keeping direct root-script execution (`python3 moto_flasher.py`) and adding `pyproject.toml` (`moto-flasher` console script).

@@ -198,9 +198,56 @@ class TestWorkflowsE2E(unittest.TestCase):
             fake = FakeDeviceTools()
 
             with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake):
+                # Non-interactive --yes without --allow-downgrade must block
                 rc = main(["flash", "--firmware", str(rom_dir), "--yes"])
                 self.assertEqual(rc, 1)
                 self.assertEqual(fake.calls, [])
+
+    def test_downgrade_interactive_decline_and_confirm_then_forbid_relock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rom_dir = Path(tmp)
+            self._make_rom(rom_dir, software_version="avr_g-user 16 W3WW36.65-25-3-4 old release-keys")
+
+            # 1) User declines downgrade prompt -> zero fastboot calls
+            fake_decline = FakeDeviceTools()
+            with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_decline), mock.patch(
+                "builtins.input", side_effect=["no"]
+            ):
+                rc_abort = main(["flash", "--firmware", str(rom_dir)])
+                self.assertEqual(rc_abort, 1)
+                self.assertEqual(fake_decline.calls, [])
+
+            # 2) User explicitly confirms DOWNGRADE + FLASH -> succeeds, marks relock_allowed=False
+            fake_ok = FakeDeviceTools()
+            with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_ok), mock.patch(
+                "builtins.input", side_effect=["DOWNGRADE", "FLASH"]
+            ):
+                rc_flash = main(["flash", "--firmware", str(rom_dir)])
+                self.assertEqual(rc_flash, 0)
+
+            receipt = rom_dir / RECEIPT_FILENAME
+            self.assertTrue(receipt.is_file())
+            data = json.loads(receipt.read_text(encoding="utf-8"))
+            self.assertTrue(data["downgrade"])
+            self.assertFalse(data["relock_allowed"])
+            self.assertEqual(data["anti_rollback_status"], "danger_downgrade")
+
+            # 3) Attempting relock with downgrade receipt MUST be blocked even with --yes!
+            fake_relock = FakeDeviceTools()
+            with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_relock):
+                rc_relock = main(
+                    [
+                        "relock",
+                        "--carrier",
+                        "teleu",
+                        "--receipt",
+                        str(receipt),
+                        "--no-reboot",
+                        "--yes",
+                    ]
+                )
+                self.assertEqual(rc_relock, 1)
+                self.assertEqual(fake_relock.calls, [])
 
     def test_low_battery_voltage_blocks_flash(self):
         with tempfile.TemporaryDirectory() as tmp:

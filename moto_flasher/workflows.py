@@ -412,19 +412,47 @@ def run_flash(args: argparse.Namespace) -> Tuple[int, Optional[Path]]:
             return 1, None
         print("[WARN] Overriding codename check because --force was passed.")
 
-    if arb.status == "danger_downgrade":
-        print(f"\n[ANTI-ROLLBACK BLOCK] {arb.reason}")
-        if not args.force:
-            print("Aborting to protect your device. Pass --force only if you accept brick risk.")
-            return 1, None
-        print("[WARN] Overriding Anti-Rollback block because --force was passed.")
+    is_downgrade = arb.status == "danger_downgrade"
+    if is_downgrade:
+        print(
+            "\n====================================================================\n"
+            "[HIGH-RISK DOWNGRADE DETECTED]\n"
+            f"  {arb.reason}\n"
+            "  - Flashing an older version may fail or brick due to Anti-Rollback.\n"
+            "  - RELOCKING THE BOOTLOADER AFTER A DOWNGRADE WILL BE STRICTLY FORBIDDEN\n"
+            "    by this tool because locking over a downgrade almost certainly hard-bricks.\n"
+            "===================================================================="
+        )
+        allow_dg = getattr(args, "allow_downgrade", False) or getattr(args, "force", False)
+        if args.yes:
+            if not allow_dg:
+                print(
+                    "[ERROR] Refusing downgrade in non-interactive (--yes) mode. "
+                    "Pass --allow-downgrade to confirm (relock will remain disabled)."
+                )
+                return 1, None
+            print("[WARN] Proceeding with downgrade (--allow-downgrade); relocking will be BLOCKED.")
+        else:
+            ans_dg = input(
+                "Do you STILL want to flash this OLDER firmware (relock will be disabled)?\n"
+                "Type DOWNGRADE to continue, or anything else to abort: "
+            ).strip()
+            if ans_dg != "DOWNGRADE":
+                print("Aborted safely before flashing.")
+                return 1, None
+            print("[WARN] Downgrade confirmed by user. Relocking will be STRICTLY DISABLED.")
 
-    print(
-        "\n[REMINDER] This tool WILL NOT reboot after flashing so you can safely relock.\n"
-        "           If you only want to test Global ROM unlocked first, you can reboot\n"
-        "           manually afterward — but NEVER relock after booting into Android\n"
-        "           without doing a clean zero-reboot re-flash first!"
-    )
+    if is_downgrade:
+        print(
+            "\n[REMINDER] Downgrade flash mode: DO NOT relock the bootloader after flashing!"
+        )
+    else:
+        print(
+            "\n[REMINDER] This tool WILL NOT reboot after flashing so you can safely relock.\n"
+            "           If you only want to test Global ROM unlocked first, you can reboot\n"
+            "           manually afterward — but NEVER relock after booting into Android\n"
+            "           without doing a clean zero-reboot re-flash first!"
+        )
     if not args.yes:
         ans = input("Type FLASH to start flashing all partitions: ").strip()
         if ans != "FLASH":
@@ -493,21 +521,34 @@ def run_flash(args: argparse.Namespace) -> Tuple[int, Optional[Path]]:
         "verified_images": verified_count,
         "steps_executed": total,
         "fb_mode_clear_executed": spec.has_fb_mode_clear,
+        "anti_rollback_status": arb.status,
+        "downgrade": is_downgrade,
+        "relock_allowed": not is_downgrade,
         "rebooted": False,
         "log_file": str(log_path),
     }
     receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
-    print(
-        f"\n[OK] ALL {total}/{total} FLASH STEPS COMPLETED IN {elapsed:.1f}s WITH ZERO ERRORS!\n"
-        f"     Device {serial} is STILL in Fastboot mode (NOT rebooted).\n"
-        f"     Receipt saved: {receipt_path}\n\n"
-        "Option 1 — Relock now (DO NOT boot into Android first!):\n"
-        f'  python3 moto_flasher.py relock --carrier teleu --receipt "{receipt_path}"\n\n'
-        "Option 2 — Try Global ROM unlocked first (safe preview):\n"
-        "  fastboot oem config carrier teleu && fastboot reboot\n"
-        "  (If you decide to relock later, re-run `flash` cleanly without rebooting first!)"
-    )
+    if is_downgrade:
+        print(
+            f"\n[OK] ALL {total}/{total} DOWNGRADE FLASH STEPS COMPLETED IN {elapsed:.1f}s.\n"
+            f"     Device {serial} is STILL in Fastboot mode.\n"
+            f"     Receipt saved: {receipt_path}\n\n"
+            "[CRITICAL] RELOCKING IS FORBIDDEN AFTER A DOWNGRADE FLASH!\n"
+            "           Keep the bootloader UNLOCKED and reboot directly:\n"
+            "             fastboot oem config carrier teleu && fastboot reboot"
+        )
+    else:
+        print(
+            f"\n[OK] ALL {total}/{total} FLASH STEPS COMPLETED IN {elapsed:.1f}s WITH ZERO ERRORS!\n"
+            f"     Device {serial} is STILL in Fastboot mode (NOT rebooted).\n"
+            f"     Receipt saved: {receipt_path}\n\n"
+            "Option 1 — Relock now (DO NOT boot into Android first!):\n"
+            f'  python3 moto_flasher.py relock --carrier teleu --receipt "{receipt_path}"\n\n'
+            "Option 2 — Try Global ROM unlocked first (safe preview):\n"
+            "  fastboot oem config carrier teleu && fastboot reboot\n"
+            "  (If you decide to relock later, re-run `flash` cleanly without rebooting first!)"
+        )
     return 0, receipt_path
 
 
@@ -528,6 +569,19 @@ def cmd_relock(args: argparse.Namespace) -> int:
         data = json.loads(rp.read_text(encoding="utf-8"))
         if data.get("status") != "success" or data.get("rebooted") is not False:
             print(f"[ERROR] Flash receipt is NOT valid for safe relock: {data}")
+            return 1
+        if (
+            data.get("downgrade") is True
+            or data.get("relock_allowed") is False
+            or data.get("anti_rollback_status") == "danger_downgrade"
+        ):
+            print(
+                "[ERROR] RELOCK FORBIDDEN: The flash receipt records a DOWNGRADE from a newer "
+                "firmware version!\n"
+                "        Relocking the bootloader after a downgrade carries an extreme Anti-Rollback\n"
+                "        hard-brick risk and is strictly blocked by moto-global-flasher.\n"
+                "        Keep the bootloader unlocked or flash a firmware >= your previous version."
+            )
             return 1
         if data.get("serial") and data["serial"] != serial:
             print(
@@ -688,6 +742,7 @@ def cmd_wizard(args: argparse.Namespace) -> int:
             return rc
 
     receipt_path: Optional[str] = None
+    relock_forbidden = False
     if input("\nRun Step 3 (verify & flash firmware WITHOUT reboot)? [Y/n]: ").strip().lower() in (
         "",
         "y",
@@ -700,6 +755,7 @@ def cmd_wizard(args: argparse.Namespace) -> int:
                 firmware=fw,
                 extract_dir=None,
                 dry_run=False,
+                allow_downgrade=False,
                 force=False,
                 allow_low_battery=False,
                 yes=False,
@@ -709,6 +765,16 @@ def cmd_wizard(args: argparse.Namespace) -> int:
             return rc
         if generated_receipt and generated_receipt.is_file():
             receipt_path = str(generated_receipt)
+            rdata = json.loads(generated_receipt.read_text(encoding="utf-8"))
+            if rdata.get("downgrade") is True or rdata.get("relock_allowed") is False:
+                relock_forbidden = True
+
+    if relock_forbidden:
+        print(
+            "\n[BLOCKED] Step 4 (relock bootloader) has been SKIPPED because Step 3 flashed a\n"
+            "          DOWNGRADE firmware. Keep the bootloader unlocked to avoid a hard brick!"
+        )
+        return 0
 
     if input("\nRun Step 4 (set carrier channel & relock bootloader)? [Y/n]: ").strip().lower() in (
         "",
