@@ -1,10 +1,40 @@
 # moto-global-flasher
 
+[![Cross-Platform Tests](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml/badge.svg)](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
+![Python](https://img.shields.io/badge/python-3.8%2B%20(zero%20deps)-green)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
+
 [中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [防变砖与排错手册 (中文)](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md)
 
-A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI tool to inspect, verify, flash official Motorola / Lenovo stock fastboot firmware (`flashfile.xml`), configure the software carrier channel (e.g. `teleu`), safely relock the bootloader, and verify the booted system afterward.
+## What Can This Tool Do?
 
-> **Real-device verified:** Lenovo Legion Y70 2026 (`avr` / `XT2611-1`, CN ROM `W3WWL36.65-48-7`) → Motorola Edge 70 Max Global ROM (`XT2611-3` / `W3WW36.65-64-4`, `TELEU` channel) on macOS with `ro.carrier=teleu`, `verifiedbootstate=green`, `flash.locked=1`, `vbmeta.device_state=locked`, working Play Integrity, bypass charging, and official OTA updates.
+`moto-global-flasher` is an all-in-one, **zero-dependency (Windows / macOS / Linux)** command-line tool that helps you safely convert China-version Motorola / Lenovo phones into **official Global ROM with a locked bootloader and working OTA updates** — without needing Windows-only GUI tools like Moto Flash Pro.
+
+### Specifically, you can use it to:
+
+1. **Convert China ROM → Official Global ROM (with Relocked Bootloader & OTA)**
+   - **Real-device verified:** Lenovo Legion Y70 2026 (`avr` / `XT2611-1`, CN `W3WWL36.65-48-7`) → Motorola Edge 70 Max Global ROM (`XT2611-3` / `W3WW36.65-64-4`), configured to `ro.carrier=teleu`, relocked (`verifiedbootstate=green`, `flash.locked=1`, `vbmeta=locked`), and **verified receiving official OTA updates** (`W3WWS36.65-64-4-1` security patch).
+   - Gives you multi-language UI, native Google Play & Play Protect certification (banking apps / Google Pay work), fixed notification delays, Android Auto, and preserved bypass charging.
+2. **Automate the Entire Flashing Workflow Across Windows, macOS, and Linux**
+   - **Environment check (`doctor`)**: Verifies Python, `adb` / `fastboot` versions, OS USB drivers / Linux `udev` rules, and disk space before you start.
+   - **Unlock helper (`check` & `unlock`)**: Reads device info non-destructively, auto-joins `get_unlock_data` into one clean line for Motorola's portal, and unlocks the bootloader.
+   - **Firmware browser & downloader (`catalog` & `download`)**: Lists official firmware mirrors and downloads 12+ GB packages with HTTP Range resume.
+   - **Integrity & safety flashing (`verify`, `export-script`, `flash`)**: Runs full `.zip` CRC32 + per-image MD5/SHA checks, exports auditable `.sh`/`.bat` scripts, and flashes every partition in `flashfile.xml` **without rebooting**.
+   - **Channel setup, relock & post-flash audit (`relock` & `post-check`)**: Persists the target software channel (`teleu` for Global OTA, or `retcn` to return to CN ROM), wipes userdata, safely relocks the bootloader, and audits the booted OS afterward.
+3. **Prevent the Most Common Hard-Brick Mistakes Automatically**
+   - **Zero-reboot flashing**: Strips all `reboot` commands so you never accidentally boot into Android before relocking.
+   - **Anti-Rollback downgrade protection**: Detects both major Android and same-major build downgrades, requires typing `DOWNGRADE` to proceed, and **strictly forbids relocking after a downgrade** (tracked per device serial).
+   - **Fail-fast & state-locked safety**: Checks phone connection, unlock status, battery voltage, codename, and version **before** extracting 12+ GB zips; invalidates stale receipts if a flash fails; marks receipts as consumed after relocking.
+4. **Also Works For**
+   - Trying Global ROM **unlocked first**, then cleanly re-flashing & relocking later.
+   - Safely **returning to official China ROM (`--carrier retcn`)** and relocking.
+   - Any other Motorola / Lenovo phone that uses official `flashfile.xml` fastboot stock firmware.
+
+### What This Tool Does NOT Do
+- Does **not** bypass carrier-locked or permanently non-unlockable bootloaders (requires an official Motorola unlock code).
+- Does **not** bypass Motorola's 7–10 day online waiting period when `OEM Unlocking` is greyed out.
+- Does **not** flash custom ROMs, TWRP, or root patches — it is strictly for official stock signed firmware.
 
 ---
 

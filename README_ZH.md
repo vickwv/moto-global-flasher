@@ -1,10 +1,40 @@
 # moto-global-flasher
 
+[![Cross-Platform Tests](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml/badge.svg)](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
+![Python](https://img.shields.io/badge/python-3.8%2B%20(零依赖)-green)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
+
 [English README](README.md) · [中文防变砖与排错大全](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [Safety & Troubleshooting (EN)](docs/SAFETY_AND_TROUBLESHOOTING.md)
 
-一个**零第三方依赖、全平台支持（Windows / macOS / Linux）**的 Python 3 命令行工具，用来安全体检设备、下载并双重校验摩托罗拉 / 联想官方线刷包（`flashfile.xml`）、零重启刷入国际版系统、写入软件渠道（如 `teleu`）、安全回锁 Bootloader，以及开机后一键验收。
+## 这个工具具体能干啥？
 
-> **真机全流程实测通过**：国行拯救者 **Legion Y70 2026**（`avr` / `XT2611-1`，出厂国行 `W3WWL36.65-48-7`）在 **macOS** 上全程线刷为海外版 **Motorola Edge 70 Max** 欧版官方系统（`XT2611-3` / `W3WW36.65-64-4`），成功写入 `ro.carrier=teleu` 并回锁 Bootloader（`verifiedbootstate=green`、`flash.locked=1`、`vbmeta=locked`），Google Play 认证、银行 App、旁路充电与官方 OTA 均正常。
+`moto-global-flasher` 是一个**全平台（Windows / macOS / Linux）免装依赖的命令行工具**，专门用来帮你把**国行摩托罗拉 / 联想手机安全刷成官方国际版系统（Global ROM），并安全回锁 Bootloader、保留官方 OTA 更新**——不再被 Windows 专属工具（如 Moto Flash Pro）绑死。
+
+### 具体能帮你做这 4 件事：
+
+1. **国行手机无痛转官方国际版（支持回锁 BL + 官方 OTA）**
+   - **真机全流程实测通过**：国行 **拯救者 Legion Y70 2026**（`avr` / `XT2611-1`，出厂 `W3WWL36.65-48-7`）在 **macOS** 上直接刷成硬件同源的海外版 **Motorola Edge 70 Max** 欧版系统（`XT2611-3` / `W3WW36.65-64-4`），改软件渠道为 `teleu` 并回锁 Bootloader（`verifiedbootstate=green`、`flash.locked=1`、`vbmeta=locked`），**已实测正常收到并升级官方 10 月安全补丁 OTA（`W3WWS36.65-64-4-1`）**。
+   - **刷完得到的效果**：纯净多国语言系统、完整 Google 服务与 Play 认证（银行 App / Google Pay 正常）、解决通知延迟、支持 Android Auto、保留旁路充电（Bypass Charging）。
+2. **一条龙自动跑完“体检 → 解锁 → 下包 → 校验 → 线刷 → 改渠道 → 回锁 → 验收”**
+   - **前置体检（`doctor`）**：开刷前一键检查 Python、`adb`/`fastboot` 版本、系统 USB / Linux `udev` 规则和磁盘空间。
+   - **无损读机 & 拼解锁串（`check` / `unlock`）**：不改机读取设备代号与版本，自动把 `get_unlock_data` 拼成可直接粘贴到摩托罗拉官网的单行字符串，引导完成解锁。
+   - **查包 & 断点下载（`catalog` / `download`）**：列出镜像站固件目录，支持 HTTP 断点续传下载 12GB+ 官方线刷包。
+   - **双重验包 & 零重启线刷（`verify` / `export-script` / `flash`）**：做 `.zip` 全包 CRC32 + 逐文件 MD5 校验，可导出独立 `.sh`/`.bat` 脚本，按 `flashfile.xml` 逐条刷入且**强制不重启**。
+   - **改渠道回锁 & 开机体检（`relock` / `post-check`）**：写入 `teleu`（或刷回国行用 `retcn`）并回读 UTAG 确认生效、清数据、安全回锁，开机后一键核查型号、渠道、`green` 校验、锁定状态与基带。
+3. **自动帮你挡住最容易“手滑变硬砖”的坑**
+   - **杜绝“刷完误开机再回锁变砖”**：刷机强制剥离重启命令，同时保留 `fb_mode_clear`。
+   - **高版本刷低版本（防回滚）双重防线**：自动比对 Android 大版本和构建号元组；检测到降级必须手动输入 `DOWNGRADE` 二次确认，且**降级后直接封死禁止回锁**（按设备序列号记录，不传 `--receipt` 也绕不过）。
+   - **先快检、后耗时，拒绝半残回锁**：0.5 秒内先查连接、解锁状态、电压、代号与版本（直接免解压读 `.zip` 内 `flashfile.xml`），全通过才解压 12GB；刷机失败立刻作废旧凭证，回锁完成后凭证一次性失效。
+4. **也支持这些扩展用法**
+   - 刷完国际版**先不回锁体验几天**，满意后再重刷一遍回锁；
+   - 将来想退回国行时，用同样工具配合 `--carrier retcn` **安全刷回国行并回锁**；
+   - 通用支持**绝大多数使用官方 `flashfile.xml` 线刷包的摩托罗拉 / 联想手机**（不仅限于 Y70 2026）。
+
+### 这个工具不能干什么（边界说明）
+- **不能**强行破解运营商合约机或官方禁止解锁的 Bootloader（必须通过摩托罗拉官网合法获取解锁码）；
+- **不能**跳过新机或刚回锁后 7–10 天的 `OEM 解锁` 开关变灰冷却期；
+- **不能**用来刷第三方魔改 ROM / TWRP / Root（仅面向官方原厂签名线刷包）。
 
 ---
 
