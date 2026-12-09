@@ -10,6 +10,40 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .models import FirmwareSpec
+from .parser import parse_flashfile, parse_flashfile_bytes
+
+
+def peek_flashfile_from_source(firmware_arg: str) -> FirmwareSpec:
+    """
+    Fast-read flashfile.xml metadata (phone_model, software_version, steps) WITHOUT
+    extracting a multi-GB .zip archive first, enabling fail-fast device/ARB checks.
+    """
+    path = Path(firmware_arg).expanduser().resolve()
+    if not path.exists():
+        raise FileNotFoundError(f"Firmware path does not exist: {path}")
+
+    if path.is_file() and path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path, "r") as zf:
+            candidates = [
+                name for name in zf.namelist() if Path(name).name.lower() == "flashfile.xml"
+            ]
+            if not candidates:
+                raise FileNotFoundError(f"No flashfile.xml found inside zip archive: {path}")
+            # Prefer root-level flashfile.xml if multiple exist
+            candidates.sort(key=lambda n: len(Path(n).parts))
+            chosen = candidates[0]
+            xml_bytes = zf.read(chosen)
+        return parse_flashfile_bytes(xml_bytes, xml_path=path / chosen, rom_dir=path.parent)
+
+    if path.is_dir():
+        if (path / "flashfile.xml").is_file():
+            return parse_flashfile(path / "flashfile.xml")
+        matches = list(path.rglob("flashfile.xml"))
+        if len(matches) == 1:
+            return parse_flashfile(matches[0])
+        raise FileNotFoundError(f"Could not find a unique flashfile.xml inside {path}")
+
+    raise ValueError(f"Expected a firmware .zip file or extracted directory, got: {path}")
 
 
 def compute_file_hash(file_path: Path, algorithm: str = "md5") -> str:

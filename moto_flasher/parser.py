@@ -250,15 +250,22 @@ def check_device_compatibility(device_product: str, spec_phone_model: str) -> bo
     return bool(base_dev) and base_dev == base_mod
 
 
+def parse_flashfile_bytes(xml_bytes: bytes, xml_path: Path, rom_dir: Path) -> FirmwareSpec:
+    """Parse Motorola flashfile.xml content from raw bytes (works inside zip without extracting)."""
+    root = ET.fromstring(xml_bytes)
+    return _build_firmware_spec(root, xml_path=xml_path, rom_dir=rom_dir)
+
+
 def parse_flashfile(xml_path: Path) -> FirmwareSpec:
     """Parse Motorola flashfile.xml into a structured FirmwareSpec."""
     xml_path = xml_path.resolve()
     if not xml_path.is_file():
         raise FileNotFoundError(f"flashfile.xml not found: {xml_path}")
-
     tree = ET.parse(xml_path)
-    root = tree.getroot()
+    return _build_firmware_spec(tree.getroot(), xml_path=xml_path, rom_dir=xml_path.parent)
 
+
+def _build_firmware_spec(root: ET.Element, xml_path: Path, rom_dir: Path) -> FirmwareSpec:
     header = root.find("header")
     phone_model = ""
     software_version = ""
@@ -309,7 +316,7 @@ def parse_flashfile(xml_path: Path) -> FirmwareSpec:
 
     return FirmwareSpec(
         xml_path=xml_path,
-        rom_dir=xml_path.parent,
+        rom_dir=rom_dir,
         phone_model=phone_model,
         software_version=software_version,
         cid_value=cid_value,

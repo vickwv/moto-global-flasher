@@ -88,6 +88,7 @@ A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI too
 
 | Command | Purpose | Modifies phone? |
 | --- | --- | --- |
+| `doctor` | Pre-flight environment check (`Python`, `adb`, `fastboot` versions, OS USB setup, free disk space) | No |
 | `check` | Read-only device inspection + extract single-line unlock data | No |
 | `catalog` | List available firmware `.zip` files on mirror (default: lolinet `avr`) | No |
 | `download` | Download firmware `.zip` with HTTP Range resume & disk check | No |
@@ -102,6 +103,14 @@ A **zero-dependency, cross-platform (Windows / macOS / Linux)** Python 3 CLI too
 ---
 
 ## Complete Step-by-Step Workflow
+
+### Step 0: Check Prerequisites (`doctor`)
+
+```bash
+python3 moto_flasher.py doctor
+```
+
+Verifies Python, `adb`, `fastboot` versions (`>= 33.0` recommended), consistent Platform Tools installation, OS USB setup (macOS `ADB_LIBUSB=1`, Linux `udev` rules, Windows drivers), and `>= 30 GiB` free disk space.
 
 ### Step 1: Read-Only Check & Get Motorola Unlock Data
 
@@ -154,10 +163,10 @@ Wait 3–6 minutes without touching the phone or cable. When all steps finish wi
 ### Step 5: Set Software Channel (`teleu`) & Relock Bootloader
 
 ```bash
-python3 moto_flasher.py relock \
-  --carrier teleu \
-  --receipt ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml_extracted/.moto_flash_receipt.json
+python3 moto_flasher.py relock --carrier teleu
 ```
+
+*(Per-serial flash state is saved automatically to `~/.moto-global-flasher/` and consumed once locked; you can still pass `--receipt <path>` explicitly if desired. Relocking is strictly blocked if the device's last flash failed or was a downgrade.)*
 
 Confirm on your phone screen with **Volume + Power** keys when prompted, then reboot into your new Global ROM!
 

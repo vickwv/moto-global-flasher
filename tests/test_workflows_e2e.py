@@ -1,15 +1,19 @@
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from moto_flasher import RECEIPT_FILENAME  # noqa: E402
 from moto_flasher.cli import main  # noqa: E402
-from moto_flasher.device import DeviceTools  # noqa: E402
+from moto_flasher.device import DeviceTools, parse_platform_tools_version  # noqa: E402
+from moto_flasher.state import load_device_state  # noqa: E402
+from moto_flasher.workflows import run_doctor_checks  # noqa: E402
 
 
 XML_TEMPLATE = """<?xml version="1.0" ?>
@@ -134,6 +138,18 @@ class FakeDeviceTools:
 
 
 class TestWorkflowsE2E(unittest.TestCase):
+    def setUp(self):
+        self._state_tmp = tempfile.TemporaryDirectory()
+        self._old_state_env = os.environ.get("MOTO_FLASHER_STATE_DIR")
+        os.environ["MOTO_FLASHER_STATE_DIR"] = self._state_tmp.name
+
+    def tearDown(self):
+        if self._old_state_env is None:
+            os.environ.pop("MOTO_FLASHER_STATE_DIR", None)
+        else:
+            os.environ["MOTO_FLASHER_STATE_DIR"] = self._old_state_env
+        self._state_tmp.cleanup()
+
     def _make_rom(self, rom_dir: Path, software_version="avr_g-user 16 W3WW36.65-64-4 74ded8 release-keys"):
         boot = b"fake-boot-image"
         (rom_dir / "boot.img").write_bytes(boot)
@@ -183,12 +199,29 @@ class TestWorkflowsE2E(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rom_dir = Path(tmp)
             self._make_rom(rom_dir)
+            # Pre-seed a stale 'success' receipt to verify re-flash failure invalidates it!
+            receipt = rom_dir / RECEIPT_FILENAME
+            receipt.write_text(
+                json.dumps({"status": "success", "serial": "MOCKSERIAL01", "rebooted": False}),
+                encoding="utf-8",
+            )
             fake = FakeDeviceTools(fail_on_partition="boot")
 
             with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake):
                 rc = main(["flash", "--firmware", str(rom_dir), "--yes"])
                 self.assertNotEqual(rc, 0)
-                self.assertFalse((rom_dir / RECEIPT_FILENAME).exists())
+                data = json.loads(receipt.read_text(encoding="utf-8"))
+                self.assertEqual(data["status"], "failed")
+                self.assertFalse(data["relock_allowed"])
+
+                # Relock MUST be blocked both with receipt and without receipt
+                fake_lock = FakeDeviceTools()
+                with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_lock):
+                    self.assertEqual(main(["relock", "--carrier", "teleu", "--yes"]), 1)
+                    self.assertEqual(
+                        main(["relock", "--carrier", "teleu", "--ignore-receipt", "--yes"]), 1
+                    )
+                    self.assertEqual(fake_lock.calls, [])
 
     def test_anti_rollback_blocks_same_major_downgrade(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -297,9 +330,93 @@ class TestWorkflowsE2E(unittest.TestCase):
         with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake), mock.patch(
             "builtins.input", return_value="no"
         ):
-            rc = main(["relock", "--carrier", "teleu", "--no-reboot"])
+            rc = main(["relock", "--carrier", "teleu", "--ignore-receipt", "--no-reboot"])
             self.assertEqual(rc, 1)
             self.assertEqual(fake.calls, [])
+
+    def test_relock_auto_loads_state_blocks_bypass_and_consumes_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rom_dir = Path(tmp)
+            self._make_rom(rom_dir)
+            fake = FakeDeviceTools()
+            with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake):
+                self.assertEqual(main(["flash", "--firmware", str(rom_dir), "--yes"]), 0)
+                # Relock WITHOUT passing --receipt automatically uses saved serial state
+                self.assertEqual(
+                    main(["relock", "--carrier", "teleu", "--no-reboot", "--yes"]), 0
+                )
+                saved = load_device_state("MOCKSERIAL01")
+                self.assertIsNotNone(saved)
+                self.assertTrue(saved["relocked"])
+
+                # Second relock attempt reusing the consumed receipt MUST be blocked!
+                fake2 = FakeDeviceTools()
+                with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake2):
+                    rc_again = main(["relock", "--carrier", "teleu", "--no-reboot", "--yes"])
+                    self.assertEqual(rc_again, 1)
+                    self.assertEqual(fake2.calls, [])
+
+    def test_downgrade_cannot_be_bypassed_without_receipt_or_ignore_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rom_dir = Path(tmp)
+            self._make_rom(rom_dir, software_version="avr_g-user 16 W3WW36.65-25-3-4 old release-keys")
+            fake = FakeDeviceTools()
+            with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake):
+                rc = main(["flash", "--firmware", str(rom_dir), "--allow-downgrade", "--yes"])
+                self.assertEqual(rc, 0)
+
+                fake_lock = FakeDeviceTools()
+                with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_lock):
+                    # Even without --receipt AND with --ignore-receipt, downgrade relock stays blocked
+                    self.assertEqual(main(["relock", "--carrier", "teleu", "--yes"]), 1)
+                    self.assertEqual(
+                        main(["relock", "--carrier", "teleu", "--ignore-receipt", "--yes"]), 1
+                    )
+                    self.assertEqual(fake_lock.calls, [])
+
+    def test_flash_fail_fast_peeks_zip_before_extracting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            zip_path = base / "rom.zip"
+            boot = b"boot-data"
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("boot.img", boot)
+                zf.writestr(
+                    "flashfile.xml",
+                    XML_TEMPLATE.format(
+                        software_version="avr_g-user 16 W3WW36.65-25-3-4 old release-keys",
+                        boot_md5=md5_hex(boot),
+                    ),
+                )
+            fake = FakeDeviceTools()
+            with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake), mock.patch(
+                "moto_flasher.workflows.resolve_firmware_dir"
+            ) as mock_extract:
+                # Downgrade in --yes mode without --allow-downgrade must abort BEFORE extracting zip!
+                rc = main(["flash", "--firmware", str(zip_path), "--yes"])
+                self.assertEqual(rc, 1)
+                mock_extract.assert_not_called()
+
+    def test_doctor_version_parsing_and_missing_tools(self):
+        self.assertEqual(
+            parse_platform_tools_version("fastboot version 37.0.1-15733141\nInstalled as /usr/bin/fastboot"),
+            (37, 0, 1),
+        )
+        self.assertEqual(
+            parse_platform_tools_version("Android Debug Bridge version 1.0.41\nVersion 35.0.2-12147458"),
+            (35, 0, 2),
+        )
+        self.assertEqual(
+            parse_platform_tools_version("fastboot version 28.0.2-debian"),
+            (28, 0, 2),
+        )
+
+        # Missing adb/fastboot inside empty tools_dir must report FAIL
+        with tempfile.TemporaryDirectory() as empty_dir:
+            items = run_doctor_checks(tools_dir=Path(empty_dir))
+            statuses = {it.name: it.status for it in items}
+            self.assertEqual(statuses["adb"], "FAIL")
+            self.assertEqual(statuses["fastboot"], "FAIL")
 
     def test_device_tools_bootloader_prefix_multiline_and_permissions(self):
         dt = object.__new__(DeviceTools)

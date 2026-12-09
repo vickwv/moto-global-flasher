@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import platform
 import re
@@ -10,6 +11,51 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
+
+MIN_RECOMMENDED_TOOLS_MAJOR = 33
+
+
+@dataclasses.dataclass(frozen=True)
+class DoctorCheckItem:
+    name: str
+    status: str  # "PASS", "WARN", "FAIL"
+    value: str
+    detail: str
+
+
+def parse_platform_tools_version(raw_output: str) -> Optional[Tuple[int, int, int]]:
+    """
+    Parse Android Platform Tools version from `adb --version` or `fastboot --version`, e.g.:
+      'fastboot version 37.0.1-15733141' -> (37, 0, 1)
+      'Android Debug Bridge version 1.0.41\\nVersion 35.0.2-12147458' -> (35, 0, 2)
+    """
+    if not raw_output:
+        return None
+    for pattern in (
+        r"(?im)^fastboot\s+version\s+(\d+)\.(\d+)\.(\d+)",
+        r"(?m)^Version\s+(\d+)\.(\d+)\.(\d+)",
+        r"(?i)\bversion\s+(\d+)\.(\d+)\.(\d+)",
+    ):
+        m = re.search(pattern, raw_output)
+        if m:
+            return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    return None
+
+
+def get_install_hint_for_os(os_name: Optional[str] = None) -> str:
+    os_name = os_name or platform.system()
+    if os_name == "Darwin":
+        return "brew install android-platform-tools"
+    if os_name == "Windows":
+        return (
+            "Download https://developer.android.com/tools/releases/platform-tools -> "
+            "extract to C:\\platform-tools -> pass --tools-dir C:\\platform-tools (or add to PATH)"
+        )
+    return (
+        "Download latest Linux Platform Tools from "
+        "https://developer.android.com/tools/releases/platform-tools "
+        "(or `sudo apt install adb fastboot`)"
+    )
 
 
 class DeviceTools:
@@ -34,8 +80,9 @@ class DeviceTools:
             if found:
                 return found
         raise FileNotFoundError(
-            f"'{name}' not found in PATH. Install Android Platform Tools "
-            "(https://developer.android.com/tools/releases/platform-tools) or pass --tools-dir."
+            f"'{name}' not found in PATH. Install Android Platform Tools first:\n"
+            f"  {get_install_hint_for_os()}\n"
+            "Or run `python3 moto_flasher.py doctor` for a full environment check."
         )
 
     def run(

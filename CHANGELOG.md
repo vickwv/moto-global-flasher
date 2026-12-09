@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.0
+
+- Added `doctor` pre-flight environment checker (Python, `adb`/`fastboot` discovery & version check `>= 33.0`, installation consistency, OS USB/Linux udev check, `>= 30 GiB` disk check, optional live USB probe) and integrated it automatically at the start of `wizard`.
+- Closed end-to-end flash/relock state machine gaps via per-serial state store (`moto_flasher/state.py`):
+  - Marks state `in_progress` BEFORE flashing begins (invalidating any stale `success` receipt) and `failed` immediately on error.
+  - Auto-loads the connected device's latest state in `relock` so users cannot bypass downgrade or failure bans by omitting `--receipt` (or passing `--ignore-receipt`).
+  - Marks receipts/states as consumed (`relocked: true`) once locked and warns when receipts are older than 2 hours.
+- Fail-fast `flash` ordering: checks Fastboot connection, unlock status, battery voltage, device codename, and Anti-Rollback (peeking `flashfile.xml` directly inside `.zip` without extracting) BEFORE spending minutes extracting and hashing 12+ GB archives.
+- Improved `wizard` flow: automatically skips Step 2 when already unlocked, pauses cleanly for Motorola unlock email, and offers to set carrier + reboot unlocked when Step 4 relock is blocked after a downgrade.
+
 ## v2.0.1
 
 - Interactive downgrade confirmation & hard relock ban:

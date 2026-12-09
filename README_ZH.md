@@ -81,10 +81,11 @@
 
 ---
 
-## 10 大子命令速查
+## 11 大子命令速查
 
 | 命令 | 作用 | 会改动手机吗？ |
 | --- | --- | --- |
+| `doctor` | 一键检测前置工具（Python、`adb`、`fastboot` 路径与版本号、系统 USB/udev、磁盘剩余空间） | 否（只读体检） |
 | `check` | 只读体检设备版本/电量，自动提取并拼好单行解锁数据 | 否（完全无损） |
 | `catalog` | 列出镜像站可用官方固件（默认 lolinet `avr` 目录） | 否 |
 | `download` | 支持断点续传、磁盘空间检查与实时速度/ETA 的固件下载 | 否 |
@@ -99,6 +100,14 @@
 ---
 
 ## 完整操作流程（以 Legion Y70 2026 刷欧版并回锁为例）
+
+### 第 0 步：先做前置环境体检（`doctor`）
+
+```bash
+python3 moto_flasher.py doctor
+```
+
+会自动检查 Python、`adb` / `fastboot` 是否安装及版本是否过老（建议 `>= 33.0`）、是否来自同一套 Platform Tools、系统 USB / Linux `udev` 规则以及当前磁盘剩余空间（建议 `>= 30 GiB`）。
 
 ### 第 1 步：无损体检 & 提取官方解锁数据
 
@@ -150,10 +159,10 @@ python3 moto_flasher.py flash --firmware ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-6
 ### 第 5 步：修改软件渠道（`teleu`）并安全回锁
 
 ```bash
-python3 moto_flasher.py relock \
-  --carrier teleu \
-  --receipt ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-64-4_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml_extracted/.moto_flash_receipt.json
+python3 moto_flasher.py relock --carrier teleu
 ```
+
+*(刷机状态会自动按设备序列号保存在 `~/.moto-global-flasher/` 并在回锁后标记为已消费，无需手敲长路径；若最后一次刷机失败或属于降级刷入，即使不传 `--receipt` 也会被强制拦截禁止回锁。)*
 
 脚本会依次完成：核对验收凭证与设备序列号 → 写入 `teleu` 并回读 UTAG 验证生效 → 清空 `userdata`/`metadata`/`cache` → 二次确认后发送 `fastboot oem lock`（在手机屏幕上按**音量键 + 电源键**确认）→ 验证 `flashing_locked` 后重启进全新国际版系统！
 
