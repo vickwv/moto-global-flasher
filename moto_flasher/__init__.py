@@ -1,6 +1,6 @@
 """Core package metadata for moto-global-flasher."""
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 MOTO_UNLOCK_URL = (
     "https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-b"

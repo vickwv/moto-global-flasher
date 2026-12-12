@@ -87,17 +87,22 @@
   2. 安装 Motorola 官方 USB 驱动，确保设备管理器在 Fastboot 模式下没有黄色感叹号。
   3. 如果没配环境变量，运行命令时加 `--tools-dir C:\platform-tools` 即可。
 
-### 2. 获取工具（免安装直接跑，或安装成全局命令）
+### 2. 获取工具（支持 AI Agent Skill 一键安装、免安装直跑或全局 CLI）
 
-- **直接运行（无需 `pip install`）**：
+- **方式一：安装为 AI Agent Skill（推荐！让 Claude Code / Codex / Cursor / Antigravity 直接带你安全刷机）**：
+  ```bash
+  npx skills add vickwv/moto-global-flasher
+  ```
+  装好后，直接对你的 AI 助手说一句：“**帮我把拯救者 Y70 2026 / 摩托罗拉手机刷成国际版并安全回锁**”，AI 会严格按 [`SKILL.md`](SKILL.md) 里的防变砖流程带你一步步体检、拿解锁码、校验刷机和回锁。
+- **方式二：零依赖直接运行（Windows / macOS / Linux）**：
   ```bash
   git clone https://github.com/vickwv/moto-global-flasher.git
   cd moto-global-flasher
   python3 moto_flasher.py --help
   ```
-- **或者安装成全局命令 `moto-flasher`**：
+- **方式三：安装成全局命令行 `moto-flasher`**：
   ```bash
-  pip install .
+  pip install git+https://github.com/vickwv/moto-global-flasher.git
   moto-flasher --help
   ```
 
@@ -216,6 +221,34 @@ python3 moto_flasher.py post-check --expected-carrier teleu
 | `reteu` | 欧洲零售渠道 | 国行跨区改 `reteu` 经常收不到官方 OTA 推送 |
 | `retail` | 通用零售渠道 | 仅刷对应 `RETAIL` 目录包时使用 |
 | `retcn` | 国行零售渠道 | 将来需要刷回国行包时使用（`--carrier retcn`） |
+
+---
+
+## 常见问题（FAQ）
+
+### Q：没有 Windows 电脑，能直接用 Mac 或 Linux 给拯救者 Y70 2026 / 摩托罗拉刷国际版吗？
+**完全可以。** 传统工具 Moto Flash Pro 只有 Windows 版，而 `moto-global-flasher` 是纯 Python 3 零依赖工具，原生支持 **macOS / Linux / Windows**，直接解析 `flashfile.xml` 做双重校验并安全刷入，反而比图形工具更可控、不假刷。
+
+### Q：为什么国行刷欧版后 `reteu` 收不到 OTA，一定要改成 `teleu`？
+虽然 `RETEU/` 和 `TELEU/` 目录放的是同一套欧版镜像（`XT2611-3_AVR_RETEU_*`），但摩托罗拉更新服务器会按手机持久区的 `carrier` 软件渠道分发 OTA。在 `avr`（拯救者 Y70 2026 / Edge 70 Max）上实测改成 `teleu` 后已正常收到并升级官方 OTA（`W3WW36.65-64-4` → `W3WWS36.65-64-4-1`），而 `reteu` 在国行跨区机器上常收不到推送。
+
+### Q：怎么回锁 Bootloader 才不会报 `No OS found` 或变硬砖？
+记住两条铁律：① 刷完固件后**绝不能先开机进系统再回锁**，必须停在 Fastboot 直接改渠道 + 清数据 + 回锁；② 只能平刷或升级，**降级刷入绝对禁止回锁**。本工具已将这两条铁律做成自动状态机防线。
+
+### Q：拯救者 Y70 2026 刷完国际版并回锁后，OTA、银行 App 和旁路充电都正常吗？
+**全部正常。** 真机实测验收确认：`ro.boot.verifiedbootstate=green`、`ro.boot.flash.locked=1`、`vbmeta=locked`，Google Play 通过设备认证，银行 App、Android Auto、旁路充电和官方 OTA 更新均正常可用。
+
+### Q：新机或刚回锁后，「OEM 解锁」开关是灰色的点不了怎么办？
+这是摩托罗拉官方服务器激活机制，联网保持开机正常使用 **7–10 天** 会自动变亮，手动改系统时间无效。
+
+### Q：macOS 插上手机已经开了 USB 调试，为什么 `adb devices` 还是空的？
+新版 macOS 上 `adb` 默认的 IOKit 后端常报 `usb_osx.cpp:168 e00002c7`。本工具已内置自动切换 `ADB_LIBUSB=1` 重连，无需手动折腾。
+
+### Q：高版本刷低版本（比如 Android 17 退 16，或同大版本刷旧包）可以吗？能回锁吗？
+降级存在防回滚风险，且**降级后回锁几乎必变硬砖**。本工具检测到降级会强制要求输入 `DOWNGRADE` 二次确认，并在刷完后按设备序列号永久锁定禁止回锁。
+
+### Q：其他人怎么一键用 AI 助手加载这个 Skill 来刷机？
+本仓库根目录内置标准 [`SKILL.md`](SKILL.md)，任何人只要在终端运行 `npx skills add vickwv/moto-global-flasher`，就能安装到 Claude Code、Codex、Cursor、Antigravity 等 AI 编程/终端助手，直接让 AI 全程代劳并守护安全红线。
 
 ---
 

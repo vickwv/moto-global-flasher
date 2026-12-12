@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.0
+
+- Added standards-compliant root `SKILL.md` so anyone can install and use this repo as an AI Agent Skill (`npx skills add vickwv/moto-global-flasher`) in Claude Code, Codex, Cursor, Antigravity, OpenCode, etc.
+- Added `llms.txt`, bilingual structured FAQs, and expanded package metadata for GEO (Generative Engine Optimization) and AI discoverability.
+- Added `tests/test_skill_metadata.py` to validate `SKILL.md` frontmatter, local doc references, and `llms.txt` in CI.
+
 ## v2.1.0
 
 - Added `doctor` pre-flight environment checker (Python, `adb`/`fastboot` discovery & version check `>= 33.0`, installation consistency, OS USB/Linux udev check, `>= 30 GiB` disk check, optional live USB probe) and integrated it automatically at the start of `wizard`.

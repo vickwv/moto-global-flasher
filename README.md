@@ -90,9 +90,14 @@
   2. Install official Motorola USB Drivers so Device Manager recognizes the phone in Fastboot mode.
   3. Pass `--tools-dir C:\platform-tools` if not added to `PATH`.
 
-### 2. Install or Run Directly
+### 2. Install or Run Directly (CLI or AI Agent Skill)
 
-- **Zero-install (recommended)**:
+- **Install as an AI Agent Skill (recommended if you use Claude Code, Codex, Cursor, Antigravity, OpenCode, etc.)**:
+  ```bash
+  npx skills add vickwv/moto-global-flasher
+  ```
+  Once installed, simply tell your AI assistant: *"Help me flash Global ROM and safely relock the bootloader on my Legion Y70 2026 / Motorola phone."* The agent will follow [`SKILL.md`](SKILL.md) step by step with all brick-prevention gates enforced.
+- **Zero-install CLI (Windows / macOS / Linux)**:
   ```bash
   git clone https://github.com/vickwv/moto-global-flasher.git
   cd moto-global-flasher
@@ -100,7 +105,7 @@
   ```
 - **Or install as a global CLI command**:
   ```bash
-  pip install .
+  pip install git+https://github.com/vickwv/moto-global-flasher.git
   moto-flasher --help
   ```
 
@@ -220,6 +225,34 @@ Expected output: every check `[PASS]` (`ro.carrier=teleu`, `verifiedbootstate=gr
 | `reteu` | Retail Europe | Often fails to receive OTAs on cross-flashed CN hardware |
 | `retail` | Generic Retail | Only use if flashing matching `RETAIL` firmware |
 | `retcn` | Retail China | Use when returning to official CN ROM (`--carrier retcn`) |
+
+---
+
+## Frequently Asked Questions (FAQ)
+
+### Q: Can I flash Lenovo Legion Y70 2026 (Motorola Edge 70 Max) Global ROM on macOS or Linux without Moto Flash Pro?
+**Yes.** Moto Flash Pro is Windows-only, whereas `moto-global-flasher` runs natively on **macOS, Linux, and Windows** using Python 3 standard library + official `adb`/`fastboot`. It parses `flashfile.xml`, verifies every image's MD5 checksum, and flashes every partition with zero reboot.
+
+### Q: Why does `reteu` fail to get OTA updates on a converted China-version phone, and why use `teleu`?
+Although `RETEU/` and `TELEU/` share identical `XT2611-3_AVR_RETEU_*` firmware images, Motorola's OTA servers route updates by the persisted `carrier` UTAG. Setting `fastboot oem config carrier teleu` has been real-device verified on `avr` (`XT2611-1` -> `XT2611-3`) to receive official OTA updates (e.g. `W3WW36.65-64-4` -> `W3WWS36.65-64-4-1`), whereas `reteu` often receives no updates on cross-flashed CN hardware.
+
+### Q: How do I relock the bootloader on Global ROM without getting `No OS found` or a hard brick?
+Never let the phone boot into Android between flashing and relocking. Stay in Fastboot right after a 100% error-free flash of a firmware version **equal to or newer than** your previous build, persist the carrier UTAG (`teleu`), wipe `userdata`/`metadata`/`cache`, and run `fastboot oem lock`. `moto-global-flasher` automates and enforces every single check.
+
+### Q: After flashing Global ROM and relocking on Legion Y70 2026, do OTA updates, banking apps, and bypass charging still work?
+**Yes.** Real-device verification confirms `ro.boot.verifiedbootstate=green`, `ro.boot.flash.locked=1`, `ro.boot.vbmeta.device_state=locked`, certified Google Play Protect (banking apps & Google Pay working), preserved bypass charging, Android Auto, and working official OTA updates.
+
+### Q: Why is `OEM Unlocking` greyed out on a brand-new or freshly relocked Motorola phone?
+Motorola's activation server requires the device to stay powered on and connected to Wi-Fi/cellular for **7–10 days** before enabling the `OEM Unlocking` switch. Manually changing the clock does not bypass this check.
+
+### Q: Why does `adb devices` show nothing on macOS even when the phone is connected?
+Newer macOS versions often hit `usb_osx.cpp:168 Unable to create an interface plug-in (e00002c7)` with `adb`'s default IOKit backend. `moto-global-flasher` automatically retries with `ADB_LIBUSB=1` (or manually run `adb kill-server && ADB_LIBUSB=1 adb devices -l`).
+
+### Q: Can I downgrade from Android 17 to Android 16 (or an older build) and relock?
+**No.** Relocking over a downgrade triggers Anti-Rollback and almost certainly hard-bricks the device. `moto-global-flasher` detects both major and same-major build downgrades, asks for explicit `DOWNGRADE` confirmation before flashing, and permanently disables `relock` for that flash.
+
+### Q: Can anyone use this repository as an AI Agent Skill?
+**Yes.** The repository ships a standards-compliant root [`SKILL.md`](SKILL.md). Anyone can install it with `npx skills add vickwv/moto-global-flasher` in Claude Code, Codex, Cursor, Antigravity, or any Agent Skills-compatible client and let the AI safely guide them through flashing.
 
 ---
 

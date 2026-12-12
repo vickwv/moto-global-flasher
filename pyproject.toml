@@ -4,12 +4,30 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "moto-global-flasher"
-version = "2.1.0"
-description = "Cross-platform (Windows/macOS/Linux) Motorola & Lenovo stock firmware flasher, verifier, and safe bootloader relock CLI."
+version = "2.2.0"
+description = "Cross-platform (Windows/macOS/Linux) Motorola & Lenovo stock firmware flasher, verifier, safe bootloader relock CLI, and AI Agent Skill (tested on Legion Y70 2026 / Edge 70 Max)."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.8"
-keywords = ["motorola", "lenovo", "legion", "fastboot", "adb", "firmware", "bootloader", "flash"]
+keywords = [
+    "motorola",
+    "lenovo",
+    "legion-y70-2026",
+    "motorola-edge-70-max",
+    "avr",
+    "xt2611",
+    "motoflashpro",
+    "global-rom",
+    "teleu",
+    "fastboot",
+    "adb",
+    "firmware",
+    "bootloader",
+    "relock-bootloader",
+    "anti-rollback",
+    "agent-skill",
+    "claude-code-skill",
+]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
