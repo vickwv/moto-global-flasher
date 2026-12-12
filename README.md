@@ -201,7 +201,7 @@ Wait 3–6 minutes without touching the phone or cable. When all steps finish wi
 python3 moto_flasher.py relock --carrier teleu
 ```
 
-*(Per-serial flash state is saved automatically to `~/.moto-global-flasher/` and consumed once locked; you can still pass `--receipt <path>` explicitly if desired. Relocking is strictly blocked if the device's last flash failed or was a downgrade.)*
+*(Per-serial flash state is saved automatically to `~/.moto-global-flasher/` and consumed once locked; you can still pass `--receipt <path>` explicitly if desired. Relocking is strictly blocked if the device's last flash failed, was a downgrade, or if the tool detects the phone has already booted into Android (ADB) since flashing.)*
 
 Confirm on your phone screen with **Volume + Power** keys when prompted, then reboot into your new Global ROM!
 

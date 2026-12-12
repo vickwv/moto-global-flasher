@@ -121,6 +121,9 @@ OKAY [ 0.001s]
     <step operation="oem" var="fb_mode_clear"/>
     <step operation="reboot"/>
     <step operation="reboot-bootloader"/>
+    <step operation="reboot-fastboot"/>
+    <step operation="reboot-recovery"/>
+    <step operation="continue"/>
     <step operation="unknown_magic" var="foo"/>
   </steps>
 </flashing>
@@ -132,7 +135,7 @@ OKAY [ 0.001s]
             self.assertEqual(spec.phone_model, "avr_g")
             self.assertEqual(spec.max_sparse_size, 536870912)
             self.assertEqual(len(spec.steps), 3)
-            self.assertEqual(len(spec.skipped_reboots), 2)
+            self.assertEqual(len(spec.skipped_reboots), 5)
             self.assertEqual(len(spec.unsupported_steps), 1)
             self.assertTrue(spec.has_fb_mode_set)
             self.assertTrue(spec.has_fb_mode_clear)

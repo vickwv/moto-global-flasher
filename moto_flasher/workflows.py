@@ -826,6 +826,12 @@ def cmd_flash(args: argparse.Namespace) -> int:
 
 def _validate_receipt_record(data: Dict, serial: str, label: str) -> Optional[str]:
     """Validate a flash receipt / device state record. Returns error message or None if valid."""
+    if data.get("rebooted") is True and not data.get("downgrade") and not data.get("relocked"):
+        return (
+            f"RELOCK BLOCKED ({label}): This device already booted into Android after the last flash.\n"
+            "Never relock after booting into Android. Re-run `moto_flasher.py flash` cleanly\n"
+            "WITHOUT rebooting first, then run `relock` immediately in Fastboot."
+        )
     if (
         data.get("downgrade") is True
         or data.get("relock_allowed") is False
@@ -862,6 +868,28 @@ def _validate_receipt_record(data: Dict, serial: str, label: str) -> Optional[st
 
 def cmd_relock(args: argparse.Namespace) -> int:
     tools = DeviceTools(Path(args.tools_dir) if args.tools_dir else None)
+
+    # Guard against accidental Android boot between `flash` and `relock`
+    if not tools.list_fastboot_devices():
+        adb_devs = tools.list_adb_devices()
+        if adb_devs:
+            for entry in adb_devs:
+                adb_serial = entry.split()[0]
+                st = load_device_state(adb_serial)
+                if st and st.get("status") == "success" and st.get("rebooted") is False:
+                    st["rebooted"] = True
+                    st["relock_allowed"] = False
+                    save_device_state(adb_serial, st)
+            print(
+                "[CRITICAL] Detected phone booted into Android (ADB mode) instead of Fastboot!\n"
+                "           If you intend to relock the bootloader, you MUST NEVER boot into\n"
+                "           Android after flashing. Relocking after booting can trigger Verified\n"
+                "           Boot failure ('No OS found') or a hard brick.\n"
+                "           Saved flash receipt has been invalidated. Re-run `moto_flasher.py flash`\n"
+                "           cleanly WITHOUT rebooting first, then run `relock` immediately in Fastboot."
+            )
+            return 1
+
     serial = tools.require_single_fastboot_serial()
 
     # Always consult per-serial global state first so users cannot bypass downgrade/failure bans

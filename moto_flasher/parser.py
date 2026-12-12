@@ -307,7 +307,13 @@ def _build_firmware_spec(root: ET.Element, xml_path: Path, rom_dir: Path) -> Fir
                 node.attrib.get("SHA256") or node.attrib.get("sha256") or ""
             ).strip().lower(),
         )
-        if step.operation in ("reboot", "reboot-bootloader"):
+        if step.operation in (
+            "reboot",
+            "reboot-bootloader",
+            "reboot-fastboot",
+            "reboot-recovery",
+            "continue",
+        ):
             skipped_reboots.append(step)
         elif step.operation in ("getvar", "oem", "flash", "erase"):
             steps.append(step)

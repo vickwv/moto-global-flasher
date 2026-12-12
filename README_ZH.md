@@ -197,7 +197,7 @@ python3 moto_flasher.py flash --firmware ./rom/XT2611-3_AVR_RETEU_16_W3WW36.65-6
 python3 moto_flasher.py relock --carrier teleu
 ```
 
-*(刷机状态会自动按设备序列号保存在 `~/.moto-global-flasher/` 并在回锁后标记为已消费，无需手敲长路径；若最后一次刷机失败或属于降级刷入，即使不传 `--receipt` 也会被强制拦截禁止回锁。)*
+*(刷机状态会自动按设备序列号保存在 `~/.moto-global-flasher/` 并在回锁后标记为已消费，无需手敲长路径；若最后一次刷机失败、属于降级刷入，或程序检测到手机在刷完后已经误开机进入安卓系统（ADB），均会自动作废凭证并强制拦截禁止回锁。)*
 
 脚本会依次完成：核对验收凭证与设备序列号 → 写入 `teleu` 并回读 UTAG 验证生效 → 清空 `userdata`/`metadata`/`cache` → 二次确认后发送 `fastboot oem lock`（在手机屏幕上按**音量键 + 电源键**确认）→ 验证 `flashing_locked` 后重启进全新国际版系统！
 

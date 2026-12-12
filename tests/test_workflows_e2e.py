@@ -466,6 +466,45 @@ class TestWorkflowsE2E(unittest.TestCase):
             self.assertIn("https://custom.mirror.example/dir/sub.zip", printed)
             self.assertNotIn("lolinet.com", printed)
 
+    def test_relock_blocks_and_invalidates_receipt_if_device_booted_to_adb(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            serial = "BOOTED123"
+            from moto_flasher.state import load_device_state, save_device_state
+
+            with mock.patch.dict(os.environ, {"MOTO_FLASHER_STATE_DIR": str(state_dir)}):
+                save_device_state(
+                    serial,
+                    {
+                        "serial": serial,
+                        "status": "success",
+                        "downgrade": False,
+                        "relock_allowed": True,
+                        "rebooted": False,
+                        "relocked": False,
+                        "steps_executed": 3,
+                    },
+                )
+                fake_tools = mock.MagicMock()
+                fake_tools.list_fastboot_devices.return_value = []
+                fake_tools.list_adb_devices.return_value = [f"{serial} device"]
+
+                with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_tools):
+                    rc = main(["relock", "--carrier", "teleu", "--yes"])
+                    self.assertEqual(rc, 1)
+
+                updated = load_device_state(serial)
+                self.assertIsNotNone(updated)
+                self.assertTrue(updated["rebooted"])
+                self.assertFalse(updated["relock_allowed"])
+
+                # Even if user manually reboots back into fastboot afterward, relock stays blocked
+                fake_tools.list_fastboot_devices.return_value = [(serial, "fastboot")]
+                fake_tools.require_single_fastboot_serial.return_value = serial
+                with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_tools):
+                    rc2 = main(["relock", "--carrier", "teleu", "--yes"])
+                    self.assertEqual(rc2, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
