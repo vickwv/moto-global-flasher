@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.8%2B%20(zero%20deps)-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-[🌐 Official Documentation Site](https://vickwv.github.io/moto-global-flasher/) · [中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [防变砖与排错手册 (中文)](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [Case Study Blog (ZH)](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
+[🌐 Documentation (English)](https://vickwv.github.io/project/moto-global-flasher/en/) · [中文文档站](https://vickwv.github.io/project/moto-global-flasher/) · [中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [Case Study Blog (ZH)](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
 
 ## What Can This Tool Do?
 

@@ -5,6 +5,8 @@
 ## Key Facts & Verified Hardware
 
 - **Repository**: https://github.com/vickwv/moto-global-flasher
+- **Documentation (English)**: https://vickwv.github.io/project/moto-global-flasher/en/
+- **Documentation (Chinese)**: https://vickwv.github.io/project/moto-global-flasher/
 - **Install as AI Agent Skill** (Claude Code, Codex, Cursor, Antigravity, OpenCode): `npx skills add vickwv/moto-global-flasher`
 - **Direct CLI Usage**: `python3 moto_flasher.py --help` (Python 3.8+, zero third-party pip dependencies)
 - **Tested Conversion**: Lenovo Legion Y70 2026 (`XT2611-1`, CN ROM `W3WWL36.65-48-7`, Android 16) -> Motorola Edge 70 Max Global ROM (`XT2611-3`, EU ROM `W3WW36.65-64-4`, codename `avr` / `avr_g`) on macOS (Apple Silicon)
