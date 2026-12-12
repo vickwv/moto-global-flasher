@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.8%2B%20(零依赖)-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-[English README](README.md) · [中文防变砖与排错大全](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [Safety & Troubleshooting (EN)](docs/SAFETY_AND_TROUBLESHOOTING.md)
+[🌐 官网文档站](https://vickwv.github.io/moto-global-flasher/) · [English README](README.md) · [中文防变砖与排错大全](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [Safety & Troubleshooting (EN)](docs/SAFETY_AND_TROUBLESHOOTING.md) · [真机实测博文](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
 
 ## 这个工具具体能干啥？
 
@@ -221,6 +221,49 @@ python3 moto_flasher.py post-check --expected-carrier teleu
 | `reteu` | 欧洲零售渠道 | 国行跨区改 `reteu` 经常收不到官方 OTA 推送 |
 | `retail` | 通用零售渠道 | 仅刷对应 `RETAIL` 目录包时使用 |
 | `retcn` | 国行零售渠道 | 将来需要刷回国行包时使用（`--carrier retcn`） |
+
+---
+
+## 实测机型兼容矩阵与真机验收日志
+
+| 原机型号（国行/源） | 目标国际版型号 | 代号 | 实测升级与 OTA 路径 | 软件渠道 | 回锁与 OTA 状态 |
+| --- | --- | --- | --- | --- | --- |
+| **拯救者 Legion Y70 2026** (`XT2611-1`) | **Motorola Edge 70 Max** (`XT2611-3`) | `avr` (`avr_cn` → `avr_g`) | `W3WWL36.65-48-7` (A16) → `W3WW36.65-64-4` (A16) → **实测 OTA `W3WWS36.65-64-4-1`**（10月补丁） | `teleu` | ✅ 已回锁（`green`）+ OTA 实测通过（macOS） |
+| 其他采用 `flashfile.xml` 的摩托罗拉/联想机型 | 同代号官方包 | 代号一致 | 任意 **≥ 当前版本** 的官方包 | 对应渠道 | 欢迎[提交实测机型报告](https://github.com/vickwv/moto-global-flasher/issues/new?template=report-tested-device.yml) |
+
+### 安全状态机流程图
+
+```mermaid
+flowchart LR
+    A["doctor\n检测 Python/adb/fastboot/磁盘"] --> B["check\n只读体检 & 拼接 unlock_data"]
+    B --> C["unlock\n摩托罗拉官方解锁码"]
+    C --> D["flash（先快检）\n核对 BL、电压、代号与防回滚"]
+    D --> E{"是否检测到\n高刷低降级？"}
+    E -- "否（平刷/升级）" --> F["CRC32 + MD5 双校验\n零重启线刷\n按序列号保存状态"]
+    E -- "是（输入 DOWNGRADE）" --> G["允许降级刷入\nrelock_allowed = false\n强制保持 BL 解锁"]
+    F --> H["relock --carrier teleu\n回读 UTAG + 清数据 + 回锁"]
+    H --> I["post-check\ngreen + locked + teleu + 基带"]
+```
+
+### 真机 `post-check` 实测验收输出（已脱敏）
+
+```text
+$ python3 moto_flasher.py post-check --expected-carrier teleu
+
+=== POST-FLASH VERIFICATION REPORT ===
+  [PASS] Model / OS                    : motorola edge 70 max (Android 16, W3WWS36.65-64-4-1)
+         -> Security patch: 2026-10-01
+  [PASS] Build Fingerprint             : motorola/avr_g/avr:16/W3WWS36.65-64-4-1/c9a7f-8fbf58:user/release-keys
+         -> Official release-keys signature
+  [PASS] Software Channel (ro.carrier) : teleu
+         -> Matches expected 'teleu'
+  [PASS] Verified Boot State           : green
+         -> Green = official locked boot chain
+  [PASS] Bootloader Lock               : flash.locked=1, vbmeta=locked
+         -> Bootloader is relocked (Play Integrity / banking apps ready)
+  [PASS] Baseband / Modem              : M8845_DE90_31.179.01.104.17R
+         -> Modem firmware active
+```
 
 ---
 

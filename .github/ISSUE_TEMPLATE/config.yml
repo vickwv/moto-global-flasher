@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Official Documentation & FAQ (官网文档站)
+    url: https://vickwv.github.io/moto-global-flasher/
+    about: Read the bilingual quickstart, Anti-Rollback rules, and FAQ before opening an issue.
+  - name: Safety & Troubleshooting Guide (防变砖排错手册)
+    url: https://github.com/vickwv/moto-global-flasher/blob/main/docs/SAFETY_AND_TROUBLESHOOTING_ZH.md
+    about: Check macOS ADB_LIBUSB=1, Linux udev rules, Windows drivers, and OEM Unlocking greyed-out fixes.

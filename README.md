@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.8%2B%20(zero%20deps)-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-[中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [防变砖与排错手册 (中文)](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md)
+[🌐 Official Documentation Site](https://vickwv.github.io/moto-global-flasher/) · [中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [防变砖与排错手册 (中文)](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [Case Study Blog (ZH)](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
 
 ## What Can This Tool Do?
 
@@ -225,6 +225,49 @@ Expected output: every check `[PASS]` (`ro.carrier=teleu`, `verifiedbootstate=gr
 | `reteu` | Retail Europe | Often fails to receive OTAs on cross-flashed CN hardware |
 | `retail` | Generic Retail | Only use if flashing matching `RETAIL` firmware |
 | `retcn` | Retail China | Use when returning to official CN ROM (`--carrier retcn`) |
+
+---
+
+## Verified Compatibility Matrix & Real-Device Proof
+
+| Device (CN / Source) | Target Global Model | Codename | Verified Upgrade & OTA Path | Channel | Relock & OTA |
+| --- | --- | --- | --- | --- | --- |
+| **Lenovo Legion Y70 2026** (`XT2611-1`) | **Motorola Edge 70 Max** (`XT2611-3`) | `avr` (`avr_cn` → `avr_g`) | `W3WWL36.65-48-7` (A16) → `W3WW36.65-64-4` (A16) → **OTA `W3WWS36.65-64-4-1`** (Oct 2026) | `teleu` | ✅ Locked (`green`) + OTA verified on macOS |
+| Other Motorola / Lenovo Qualcomm devices | Matching official `flashfile.xml` ROM | Any matching codename | Any build **≥ current** | Matching channel | Community-testable — [report your device](https://github.com/vickwv/moto-global-flasher/issues/new?template=report-tested-device.yml) |
+
+### Safety State-Machine Flow
+
+```mermaid
+flowchart LR
+    A["doctor\nCheck Python/adb/fastboot/disk"] --> B["check\nRead-only info & unlock_data"]
+    B --> C["unlock\nOfficial Motorola code"]
+    C --> D["flash (Fail-Fast)\nCheck BL, voltage, codename & ARB"]
+    D --> E{"Downgrade\ndetected?"}
+    E -- "No (Same / Newer)" --> F["CRC32 + MD5 Verify\nZero-Reboot Flash\nSave per-serial state"]
+    E -- "Yes (Explicit DOWNGRADE)" --> G["Flash Allowed\nrelock_allowed = false\nKeep BL Unlocked"]
+    F --> H["relock --carrier teleu\nUTAG verify + wipe + oem lock"]
+    H --> I["post-check\ngreen + locked + teleu + modem"]
+```
+
+### Real-Device `post-check` Output (Sanitized)
+
+```text
+$ python3 moto_flasher.py post-check --expected-carrier teleu
+
+=== POST-FLASH VERIFICATION REPORT ===
+  [PASS] Model / OS                    : motorola edge 70 max (Android 16, W3WWS36.65-64-4-1)
+         -> Security patch: 2026-10-01
+  [PASS] Build Fingerprint             : motorola/avr_g/avr:16/W3WWS36.65-64-4-1/c9a7f-8fbf58:user/release-keys
+         -> Official release-keys signature
+  [PASS] Software Channel (ro.carrier) : teleu
+         -> Matches expected 'teleu'
+  [PASS] Verified Boot State           : green
+         -> Green = official locked boot chain
+  [PASS] Bootloader Lock               : flash.locked=1, vbmeta=locked
+         -> Bootloader is relocked (Play Integrity / banking apps ready)
+  [PASS] Baseband / Modem              : M8845_DE90_31.179.01.104.17R
+         -> Modem firmware active
+```
 
 ---
 

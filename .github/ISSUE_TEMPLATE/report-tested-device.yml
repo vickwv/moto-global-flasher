@@ -1,0 +1,53 @@
+name: Report Tested Device (实测机型回报)
+description: Share your real-device flashing result so other Motorola/Lenovo users know it works!
+title: "[Tested Device] <Model / Codename>: <CN -> Global / OTA Result>"
+labels: ["tested-device"]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Source Device & Model (原机型与型号)
+      placeholder: "e.g. Lenovo Legion Y70 2026 (XT2611-1)"
+    validations:
+      required: true
+  - type: input
+    id: codename
+    attributes:
+      label: Device Codename (代号)
+      placeholder: "e.g. avr"
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Target Firmware & Channel (目标固件版本与渠道)
+      placeholder: "e.g. XT2611-3_AVR_RETEU_16_W3WW36.65-64-4 (carrier: teleu)"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Host Computer OS (电脑系统)
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows 10/11
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: relock
+    attributes:
+      label: Bootloader Relock & OTA Status (回锁与 OTA 状态)
+      options:
+        - Relocked (green) + OTA Working
+        - Relocked (green), OTA not yet tested
+        - Kept Unlocked (no relock)
+        - Failed / Encountered Issue
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / Sanitized post-check output (补充说明，注意不要粘贴个人序列号或解锁码！)
+      placeholder: "Paste sanitized `post-check` output or helpful notes (remove your serial number!)."
