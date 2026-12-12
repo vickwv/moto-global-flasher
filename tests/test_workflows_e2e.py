@@ -505,6 +505,34 @@ class TestWorkflowsE2E(unittest.TestCase):
                     rc2 = main(["relock", "--carrier", "teleu", "--yes"])
                     self.assertEqual(rc2, 1)
 
+    def test_unlock_reads_env_and_hidden_prompt_without_cli_code(self):
+        fake_tools = mock.MagicMock()
+        fake_tools.fastboot = "fastboot"
+        fake_tools.require_single_fastboot_serial.return_value = "UNLOCK01"
+        fake_tools.fastboot_getvar.side_effect = [
+            "flashing_locked:SDP",
+            "flashing_unlocked:SDP",
+            "flashing_locked:SDP",
+            "flashing_unlocked:SDP",
+        ]
+        fake_tools.run.return_value = (0, "OKAY")
+        fake_tools.list_fastboot_devices.return_value = [("UNLOCK01", "fastboot")]
+
+        with mock.patch("moto_flasher.workflows.DeviceTools", return_value=fake_tools):
+            with mock.patch.dict(os.environ, {"MOTO_UNLOCK_CODE": "ABCDE12345FGHIJ67890"}):
+                rc_env = main(["unlock", "--yes"])
+                self.assertEqual(rc_env, 0)
+
+            with mock.patch.dict(os.environ, {"MOTO_UNLOCK_CODE": ""}), mock.patch(
+                "moto_flasher.workflows.getpass.getpass", return_value="ZZZZZ99999YYYYY88888"
+            ):
+                rc_prompt = main(["unlock", "--yes"])
+                self.assertEqual(rc_prompt, 0)
+
+        sent_cmds = [call.args[0] for call in fake_tools.run.call_args_list]
+        self.assertIn(["fastboot", "oem", "unlock", "ABCDE12345FGHIJ67890"], sent_cmds)
+        self.assertIn(["fastboot", "oem", "unlock", "ZZZZZ99999YYYYY88888"], sent_cmds)
+
 
 if __name__ == "__main__":
     unittest.main()

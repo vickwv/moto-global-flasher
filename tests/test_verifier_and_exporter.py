@@ -95,6 +95,55 @@ class TestVerifierExporterAndPostCheck(unittest.TestCase):
             self.assertNotIn("enabledelayedexpansion", bat_text.lower())
             self.assertNotIn("\nfastboot reboot\n", bat_text.replace("\r\n", "\n"))
 
+    def test_exporter_sanitizes_newlines_and_shell_metacharacters(self):
+        from moto_flasher.models import FirmwareSpec, FlashStep
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rom_dir = Path(tmp)
+            spec = FirmwareSpec(
+                xml_path=rom_dir / "flashfile.xml",
+                rom_dir=rom_dir,
+                phone_model="avr_g\nrm -rf /",
+                software_version="16\r\ncalc.exe",
+                cid_value="0x0032",
+                max_sparse_size=None,
+                steps=(
+                    FlashStep(index=1, operation="oem", var="$(whoami)"),
+                    FlashStep(index=2, operation="flash", partition="boot", filename="a&b%TEMP%.img"),
+                ),
+                skipped_reboots=(),
+                unsupported_steps=(),
+            )
+            sh_text = export_posix_script(spec, rom_dir / "safe.sh").read_text(encoding="utf-8")
+            # Newline in phone_model must not become a separate executable line
+            self.assertNotIn("\nrm -rf /\n", sh_text)
+            self.assertIn("# Firmware model:   avr_g rm -rf /", sh_text)
+            # Display lines must use single-quoted printf, never double-quoted echo
+            self.assertNotIn('echo "', sh_text)
+            self.assertIn("printf '%s\\n'", sh_text)
+
+            bat_text = export_windows_bat(spec, rom_dir / "safe.bat").read_text(encoding="utf-8")
+            self.assertNotIn("\ncalc.exe\n", bat_text.replace("\r\n", "\n"))
+            self.assertIn("REM Software version: 16 calc.exe", bat_text)
+            self.assertIn('"a&b%%TEMP%%.img"', bat_text)
+
+            # Newlines inside fastboot arguments must be rejected outright
+            evil_spec = FirmwareSpec(
+                xml_path=rom_dir / "flashfile.xml",
+                rom_dir=rom_dir,
+                phone_model="avr_g",
+                software_version="16",
+                cid_value="0x0032",
+                max_sparse_size=None,
+                steps=(FlashStep(index=1, operation="oem", var="fb_mode_set\nwhoami"),),
+                skipped_reboots=(),
+                unsupported_steps=(),
+            )
+            with self.assertRaises(ValueError):
+                export_posix_script(evil_spec, rom_dir / "evil.sh")
+            with self.assertRaises(ValueError):
+                export_windows_bat(evil_spec, rom_dir / "evil.bat")
+
     def test_zip_slip_path_traversal_is_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

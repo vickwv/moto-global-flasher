@@ -1,11 +1,12 @@
 # moto-global-flasher
 
 [![Cross-Platform Tests](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml/badge.svg)](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml)
+[![skills.sh](https://www.skills.sh/b/vickwv/moto-global-flasher)](https://www.skills.sh/vickwv/moto-global-flasher/moto-global-flasher)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 ![Python](https://img.shields.io/badge/python-3.8%2B%20(零依赖)-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-[🌐 中文文档页](https://vickwv.github.io/project/moto-global-flasher/) · [English Docs](https://vickwv.github.io/project/moto-global-flasher/en/) · [English README](README.md) · [中文防变砖与排错大全](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [真机实测博文](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
+[🌐 中文文档页](https://vickwv.github.io/project/moto-global-flasher/) · [skills.sh 技能主页](https://www.skills.sh/vickwv/moto-global-flasher/moto-global-flasher) · [English Docs](https://vickwv.github.io/project/moto-global-flasher/en/) · [English README](README.md) · [中文防变砖与排错大全](docs/SAFETY_AND_TROUBLESHOOTING_ZH.md) · [真机实测博文](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
 
 ## 这个工具具体能干啥？
 
@@ -172,8 +173,10 @@ python3 moto_flasher.py download \
 ### 第 3 步：解锁 Bootloader（会清空全部数据）
 
 ```bash
-python3 moto_flasher.py unlock --code 你的20位解锁码
+python3 moto_flasher.py unlock
 ```
+
+*(默认通过隐藏密码框安全输入解锁码，避免在终端历史或 AI 对话里暴露；也支持环境变量 `MOTO_UNLOCK_CODE` 或 `--code`。)*
 
 发送指令后**盯着手机屏幕**：出现确认画面时，约 45 秒内按**音量键**选中确认解锁，再按**电源键**确认。解锁成功后手机会直接停在 Fastboot 界面，**无需重启回桌面**，直接进第 4 步。
 

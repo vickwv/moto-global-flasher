@@ -1,11 +1,12 @@
 # moto-global-flasher
 
 [![Cross-Platform Tests](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml/badge.svg)](https://github.com/vickwv/moto-global-flasher/actions/workflows/ci.yml)
+[![skills.sh](https://www.skills.sh/b/vickwv/moto-global-flasher)](https://www.skills.sh/vickwv/moto-global-flasher/moto-global-flasher)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 ![Python](https://img.shields.io/badge/python-3.8%2B%20(zero%20deps)-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-[🌐 Documentation (English)](https://vickwv.github.io/project/moto-global-flasher/en/) · [中文文档站](https://vickwv.github.io/project/moto-global-flasher/) · [中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [Case Study Blog (ZH)](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
+[🌐 Documentation (English)](https://vickwv.github.io/project/moto-global-flasher/en/) · [skills.sh Listing](https://www.skills.sh/vickwv/moto-global-flasher/moto-global-flasher) · [中文文档站](https://vickwv.github.io/project/moto-global-flasher/) · [中文完整指南 (README_ZH.md)](README_ZH.md) · [Safety & Troubleshooting Guide](docs/SAFETY_AND_TROUBLESHOOTING.md) · [Case Study Blog (ZH)](https://vickwv.github.io/2026/12/12/legion-y70-2026-global-rom-moto-flasher/)
 
 ## What Can This Tool Do?
 
@@ -176,8 +177,10 @@ python3 moto_flasher.py download \
 ### Step 3: Unlock Bootloader (Wipes All Data)
 
 ```bash
-python3 moto_flasher.py unlock --code YOUR_20_CHAR_CODE
+python3 moto_flasher.py unlock
 ```
+
+*(Prompts securely with hidden input, or reads `MOTO_UNLOCK_CODE` from your local shell environment. `--code` is also supported if needed.)*
 
 Watch the phone screen! Use **Volume keys** to select *Unlock the bootloader* and press **Power** within ~45 seconds. Keep the phone in Fastboot mode afterward — you do **not** need to boot back into Android before flashing.
 

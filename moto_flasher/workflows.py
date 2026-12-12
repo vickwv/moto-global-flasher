@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import getpass
 import json
+import os
 import re
 import sys
 import time
@@ -446,7 +448,10 @@ def cmd_unlock(args: argparse.Namespace) -> int:
     tools = DeviceTools(Path(args.tools_dir) if args.tools_dir else None)
     serial = tools.require_single_fastboot_serial()
 
-    code = args.code.strip()
+    raw_code = args.code if args.code is not None else os.environ.get("MOTO_UNLOCK_CODE", "")
+    if not raw_code:
+        raw_code = getpass.getpass("Enter Motorola 20-character unlock code (input hidden): ")
+    code = raw_code.strip()
     if len(code) < 10 or not re.fullmatch(r"[A-Za-z0-9]+", code):
         print("[ERROR] Unlock code format looks invalid. Copy the exact code from Motorola's email.")
         return 1
@@ -1128,9 +1133,9 @@ def cmd_wizard(args: argparse.Namespace) -> int:
         print(
             "\n[STEP 2] Unlock Bootloader:\n"
             "  Submit the single-line unlock data on Motorola's portal and wait for the email.\n"
-            "  Paste your 20-character unlock code below, press Enter to skip, or type 'q' to exit."
+            "  Paste your 20-character unlock code below (input hidden), press Enter to skip, or type 'q' to exit."
         )
-        code = input("Unlock code (or Enter to skip / 'q' to quit): ").strip()
+        code = getpass.getpass("Unlock code (hidden; Enter to skip / 'q' to quit): ").strip()
         if code.lower() == "q":
             print("Exiting wizard. Re-run `wizard` once you receive your unlock code.")
             return 0

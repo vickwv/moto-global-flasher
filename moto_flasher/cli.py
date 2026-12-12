@@ -68,8 +68,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_check.set_defaults(func=cmd_check)
 
-    p_unlock = sub.add_parser("unlock", help="Unlock bootloader with Motorola email unlock code.")
-    p_unlock.add_argument("--code", required=True, help="Unlock code received from Motorola.")
+    p_unlock = sub.add_parser(
+        "unlock",
+        help="Unlock bootloader using Motorola email unlock code (hidden prompt or MOTO_UNLOCK_CODE env var).",
+    )
+    p_unlock.add_argument(
+        "--code",
+        default=None,
+        help="Optional unlock code (recommended: omit --code to enter via hidden prompt or set MOTO_UNLOCK_CODE).",
+    )
     p_unlock.add_argument("-y", "--yes", action="store_true", help="Skip interactive confirmation.")
     p_unlock.set_defaults(func=cmd_unlock)
 
